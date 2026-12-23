@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Daniya · Paint10 逐笔审稿</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#243440;background:#f7f7f3;font:14px/1.6 "Microsoft YaHei",system-ui,sans-serif}main{max-width:1540px;margin:auto;padding:22px 32px}h1{font:600 26px/1.2 Georgia,serif;margin:3px 0 8px}h1 span{font:600 19px "Microsoft YaHei";margin-left:16px}
+.kicker{font:600 11px/1.6 Consolas,monospace;letter-spacing:2px;color:#226c68}p{margin:4px 0;color:#637279;font-size:13px}header,.bar,.switch{display:flex;align-items:center;gap:8px;flex-wrap:wrap}header,.bar{justify-content:space-between}nav{display:flex;flex-wrap:wrap;gap:6px;margin:18px 0 14px}button,select,a{display:inline-block;text-decoration:none;padding:7px 12px;border:1px solid #d5dcd9;cursor:pointer;background:white;color:#2c4449;font:inherit;border-radius:7px}button:hover,a:hover{border-color:#236962}button[aria-pressed=true],.primary{background:#1c615e;color:white;border-color:#1c615e}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 338px;gap:18px;align-items:start}section,aside{background:white;border:1px solid #dde3df;border-radius:12px;overflow:hidden}section .bar,aside>div{padding:12px 15px}.bar b{font-size:14px}.bar p{flex:1}#stage{position:relative;background:#eeeae8;touch-action:pan-y;cursor:ew-resize;margin:auto;width:100%;max-height:68vh}canvas{width:100%;height:100%;display:block}.flag{position:absolute;top:12px;color:white;background:#142d32c9;font:12px/1.4 "Microsoft YaHei";padding:6px 10px;border-radius:4px;pointer-events:none}#left{left:12px}#right{right:12px}#cut{position:absolute;top:0;bottom:0;width:2px;background:white;box-shadow:0 0 3px #265555;pointer-events:none}#cut:after{content:'↔';position:absolute;top:50%;left:1px;background:white;color:#235350;text-align:center;width:29px;line-height:29px;transform:translate(-50%,-50%);border-radius:100%;box-shadow:0 1px 6px #0002}
+input{flex:1;min-width:100px;accent-color:#216965}aside>div{border-bottom:1px solid #e5e9e7}#rows{max-height:55vh;overflow:auto;padding:0 8px;border-bottom:0}#rows button{display:block;border-radius:6px;border:1px solid transparent;width:100%;text-align:left;margin:5px 0;line-height:1.52;padding:8px 9px;font-size:13px}#rows button:hover,#rows button[aria-pressed=true]{background:#e9f4f1;border-color:#89b3a8;color:#17383b}em{display:inline-block;min-width:72px;font:600 12px/1.5 Consolas,"Microsoft YaHei";color:#157470}em.skip{color:#ac4a39}em.tip{color:#6a519c}small{display:block;color:#68777a}#caption{padding:11px 16px;background:#f8faf9;font-size:13px;border-top:1px solid #e5e9e7}#caption:empty{display:none}.help{padding:12px 0}.foot{margin-top:12px;font-size:12px;color:#557371}.foot a{padding:3px 0;border:none;border-radius:0;border-bottom:1px solid #acc3bb;background:none;margin:0 14px 0 0}
+@media(max-width:940px){main{padding:16px}.grid{grid-template-columns:1fr}.flag{top:3px}button,select{padding:5px 8px}.switch{gap:4px}}
+</style>
+<main>
+<header><div><div class="kicker">PAINT 10 &nbsp; / &nbsp; DANIYA &nbsp; · &nbsp; 3544 × 7680</div><h1>Stroke review<span>逐笔审稿</span></h1>
+<p>从 V8.1 回填。复用 54 张 H3 候选，Paint09 只作对照。</p></div>
+<div class="switch"><a href="eyes.png">三版双眼</a><a href="Daniya-Paint10.psd">双层 PSD</a><a class="primary" href="Daniya-Paint10.png">打开全尺寸 PNG</a></div></header>
+<nav id="parts"></nav>
+<div class="grid"><section>
+<div class="bar"><div class="switch"><label for="source">左侧</label><select id="source"></select></div><div class="switch"><button id="solo">只看成图</button><button id="clear">隐藏标记</button></div></div>
+<div id="stage"><canvas id="canvas"></canvas><span id="left" class="flag"></span><span id="right" class="flag">Paint10</span><div id="cut"></div></div>
+<div class="bar"><span>成图</span><input aria-label="对照分界" id="range" type="range" min="0" max="100" value="50"><span>对照</span></div>
+<div id="caption"></div>
+</section>
+<aside><div><div class="bar"><b id="title"></b><select aria-label="筛选审稿动作" id="filter"><option value="all">全部判断</option><option value="keep">仅采纳</option><option value="skip">仅舍弃</option></select></div><p id="status"></p></div><div id="rows"></div></aside></div>
+<div class="help"><p>拖动图片或滑杆比较同一坐标。点右侧记录定位笔画，彩色线是审稿路径。短按数字 1、2、3 切换对照、分屏和成图。</p>
+<p>定位线表示审稿范围，拒绝某一笔时，相交的另一笔仍可单独采用。收笔按底稿位置重拟曲线，H3 提供局部墨色。区域回填会同时涉及线和底色。</p>
+<div class="foot"><a href="audit.json">逐项记录</a><a href="inventory.json">来源与差异</a><a href="review/applied.png">实际改动像素</a><a href="ink.png">线稿</a><a href="color.png">上色</a><a href="comparison.json">比较数据</a></div></div></main>
+<script>
+const model=/*DATA*/{},$=id=>document.getElementById(id),ctx=$('canvas').getContext('2d')
+const win=model.windows,groups={face:['双眼',['leftEye','eye'],[835,1840,1950,762]],leftEye:['画面左眼',['leftEye'],[916,1860,750,425]],eye:['画面右眼',['eye'],[1965,2135,770,420]],key:['钥匙',['key'],[1472,3448,476,688]],bow:['蝴蝶结',['bow'],[1160,4495,1490,1440]],chain:['上链',['chain'],[1702,4910,521,989]],lowChain:['下链',['lowChain'],[1801,5440,470,982]],hair:['中间刘海',['hair'],[1632,768,1344,1344]],leftHair:['左侧头发',['leftHair'],[240,570,1344,1344]],tiles:['其余分块',Object.keys(win).filter(k=>k.startsWith('tile')),[0,0,3544,7680]],full:['全图',Object.keys(win),[0,0,3544,7680]]}
+const ops={tip:'收笔',skip:'舍弃',copy:'回填',lift:'去影'},colors={tip:'#7644c4',skip:'#d83c26',copy:'#008278',lift:'#aa6300'}
+const sources={'V8.1 · 回填底稿':'../../data/daniya/base/merged.png','Paint09 · 仅对照':'../daniya/Final/Daniya-Paint09.png','Daniya · 原始 JPG':'../../data/daniya/original.jpg','改动位置 · 白色':'review/applied.png'}
+const cache=new Map()
+function load(url){if(!cache.has(url))cache.set(url,new Promise((ok,bad)=>{const a=new Image();a.onload=()=>ok(a);a.onerror=bad;a.src=url}));return cache.get(url)}
+let group='face',picked=null,box,first,second,stamp=0,related=[]
+function button(t,fn){const b=document.createElement('button');b.textContent=t;b.onclick=fn;return b}
+function choose(id){
+ group=id;const [name,keys,rect]=groups[id];box=rect;picked=null;$('caption').textContent=''
+ const prev=$('source').value;const src=$('source');src.replaceChildren()
+ for(const [label,url] of Object.entries(sources))src.add(new Option(label,url))
+ if(keys.length===1){const w=win[keys[0]];for(const [seed,url] of Object.entries(w.images))src.add(new Option('H3 · '+seed+(+seed===w.seed?'（选稿）':''),url))}
+ if([...src.options].some(o=>o.value===prev))src.value=prev
+ for(const b of $('parts').children)b.setAttribute('aria-pressed',b.dataset.k===id)
+ related=keys.flatMap(k=>win[k].items.map(e=>({...e,k})))
+ $('title').textContent=name+' · '+related.length+' 项'
+ $('filter').value='all';$('range').value=50;rows();show()
+}
+function rows(){
+ const list=$('rows');list.replaceChildren()
+ let kept=related.filter(e=>e.op!=='skip').length
+ $('status').textContent='采纳 '+kept+' 项，舍弃 '+(related.length-kept)+' 项。'+(group==='tiles'?'10 窗中 7 窗没有通过初筛的区域。':'点击查看路径和说明。')
+ for(const e of related){
+  if($('filter').value==='keep'&&e.op==='skip'||$('filter').value==='skip'&&e.op!=='skip')continue
+  const b=button('',()=>{picked=e;for(const q of list.children)q.setAttribute('aria-pressed',q===b)
+    const w=win[e.k];$('caption').textContent=e.id+' · '+ops[e.op]+'　'+e.memo+'　｜　'+e.k+' 窗口选稿 '+w.seed+(e.op==='skip'?'':'　·　强度 '+e.strength)
+    if(group==='tiles'||group==='full'){const [x,y,n]=w.loc,bb=w.bounds||[0,0,n,n];box=[x+bb[0],y+bb[1],bb[2]-bb[0],bb[3]-bb[1]];show()}else draw()})
+  const tag=document.createElement('em');tag.className=e.op;tag.textContent=e.id+' '+ops[e.op];b.append(tag,e.memo);list.append(b)
+ }
+ if(!list.children.length)list.append('　没有符合条件的记录。')
+}
+async function show(){
+ const version=++stamp,url=$('source').value
+ try{const pair=await Promise.all([load(url),load('Daniya-Paint10.png')]);if(version!==stamp)return
+ first=pair[0];second=pair[1];$('left').textContent=$('source').selectedOptions[0].text
+ const [, ,w,h]=box,scale=Math.min(1,2080/w,2260/h)
+ $('canvas').width=Math.round(w*scale);$('canvas').height=Math.round(h*scale);$('stage').style.aspectRatio=w+'/'+h
+ $('stage').style.maxWidth='min(100%, '+68*w/h+'vh)';draw()
+ }catch(e){$('caption').textContent='未找到图像，请在原工程目录中打开对照页。';console.error(e)}
+}
+function draw(){
+ if(!second)return
+ const [x,y,w,h]=box,W=ctx.canvas.width,H=ctx.canvas.height,p=$('range').value/100
+ ctx.imageSmoothingQuality='high'
+ ctx.drawImage(second,x,y,w,h,0,0,W,H)
+ ctx.save();ctx.beginPath();ctx.rect(0,0,p*W,H);ctx.clip()
+ const isH=$('source').value.includes('-aligned.png')
+ const [ox,oy,len]=isH?win[group].loc:[0,0,3544]
+ const s=first.width/len
+ ctx.drawImage(first,(x-ox)*s,(y-oy)*s,w*s,h*s,0,0,W,H);ctx.restore()
+ $('cut').style.left=(100*p)+'%';$('cut').hidden=p===1||p===0;$('left').hidden=p<.16;$('right').hidden=p>.84
+ $('solo').textContent=p===0?'恢复对照':'只看成图'
+ if(!picked)return
+ const [lx,ly]=win[picked.k].loc,points=picked.path.map(([a,b])=>[(lx+a-x)*W/w,(ly+b-y)*H/h])
+ ctx.save();ctx.beginPath();ctx.moveTo(...points[0])
+ if(picked.op==='tip'&&points.length===4)ctx.bezierCurveTo(...points.slice(1).flat())
+ else for(const q of points.slice(1))ctx.lineTo(...q)
+ const l=3*W/Math.max(80,ctx.canvas.clientWidth);ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle='white';ctx.lineWidth=l*1.9;ctx.stroke()
+ ctx.strokeStyle=colors[picked.op];ctx.lineWidth=l;ctx.stroke();ctx.restore()
+}
+function reset(){picked=null;$('caption').textContent='';for(const q of $('rows').children)q.setAttribute('aria-pressed','false')
+ if(['full','tiles'].includes(group)){box=groups[group][2];show()}else draw()}
+for(const [id,[name]] of Object.entries(groups)){let b=button(name,()=>choose(id));b.dataset.k=id;$('parts').append(b)}
+$('clear').onclick=reset;$('filter').onchange=()=>{reset();rows()};$('source').onchange=show;$('range').oninput=draw
+$('solo').onclick=()=>{$('range').value=+$('range').value?0:50;draw()}
+const stage=$('stage')
+function drag(e){const r=stage.getBoundingClientRect();$('range').value=100*(e.clientX-r.left)/r.width;draw()}
+stage.onpointerdown=e=>{stage.setPointerCapture(e.pointerId);drag(e)}
+stage.onpointermove=e=>{if(stage.hasPointerCapture(e.pointerId))drag(e)}
+document.onkeydown=e=>{if(['1','2','3'].includes(e.key)){$('range').value=(3-Number(e.key))*50;draw()}if(e.key==='Escape')reset()}
+choose('face')
+</script></html>

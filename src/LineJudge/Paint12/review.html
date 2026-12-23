@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Qliuying · Paint12 光影对照</title>
+<style>
+*{box-sizing:border-box}
+body{background:#f4f5f5;color:#1c2f39;margin:0;font:15px/1.55 "Segoe UI","Microsoft YaHei",sans-serif}
+main{max-width:1350px;padding:24px clamp(14px,3vw,50px);margin:auto}
+header,.row,nav,.tools{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+header,.row{justify-content:space-between}
+h1{font-size:clamp(21px,2.4vw,32px);margin:0;font-weight:650;letter-spacing:-.04em}
+small{font-size:13px;color:#516768}
+a{color:#156860;text-underline-offset:4px}
+header nav{gap:18px;font-size:14px}
+.row{margin:18px 0 12px}
+button,select{padding:8px 13px;cursor:pointer;border-radius:8px;border:1px solid #c6d2d4;background:#fff;color:inherit;font:inherit}
+button[aria-pressed=true]{background:#185e59;color:#fff;border-color:#185e59}
+button:hover,select:hover{border-color:#185e59}
+#view{position:relative;overflow:hidden;touch-action:pan-y;cursor:ew-resize;background:white;max-width:100%;margin:auto;box-shadow:0 1px 4px #0e31301a;border-radius:8px}
+#view img{position:absolute;display:block;max-width:none;pointer-events:none;user-select:none}
+#rule{position:absolute;width:2px;background:white;box-shadow:0 0 4px #14253666;height:100%;top:0;transform:translateX(-50%);pointer-events:none}
+#rule:after{content:'↔';position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);background:white;box-shadow:0 2px 10px #233b4238;border-radius:50%;padding:3px 7px;font-size:18px;color:#185e59}
+#bar{display:flex;align-items:center;gap:14px;padding:10px 0 14px}
+#bar b{white-space:nowrap;font-size:14px;font-weight:600}
+input{accent-color:#185e59;flex:1;min-width:48px}
+#note{margin:8px 0 16px;max-width:68em}
+.tools{margin:6px 0}#caption{font-size:13px;color:#536568}
+footer{border-top:1px solid #ccd6d6;margin-top:18px;padding-top:12px;display:flex;gap:14px;flex-wrap:wrap;font-size:14px}
+@media(max-width:640px){main{padding-top:16px}button,select{padding:8px;font-size:14px}nav,.tools{gap:5px}header nav{gap:12px}#bar b{font-size:12px}}
+</style>
+<main>
+<header><div><small>QLIUYING　/　PAINT 12</small><h1>整件物体的光影对照</h1></div>
+<nav><a href="result.png">查看原尺寸</a><a href="result.psd" download>双层 PSD</a><a href="color.png">上色层</a><a href="ink.png">线稿层</a></nav></header>
+<div class="row">
+<nav id="area" aria-label="查看区域"></nav>
+<div class="tools">
+<label>左侧 <select id="ref"><option value="11">Paint11</option><option value="10">Paint10</option><option value="0">原图</option></select></label>
+<select id="mode" aria-label="图层"><option value="result">合成图</option><option value="color">只看上色</option></select>
+</div></div>
+<div id="view"><img id="after" alt="Paint12"><img id="before" alt="参考画稿"><div id="rule"></div></div>
+<div id="bar"><b id="label"></b><input type="range" min="0" max="1000" value="500" id="range" aria-label="调整分界线"><b>Paint12</b></div>
+<div class="tools">
+<label>逐物体看稿 <select id="item"><option value="">选择物体</option></select></label>
+<span id="caption"></span></div>
+<p id="note"></p>
+<small>拖动分界线或使用滑杆。原图按同一画幅放大。左右均按画面方向标记。</small>
+<footer><a href="compare.png">三版局部对照</a><a href="steps/H.png">头发与发饰</a><a href="steps/E.png">再加入双眼</a><a href="objects.txt">审稿记录</a><a href="audit.json">核验记录</a></footer>
+</main>
+<script>
+const data=/*DATA*/{}
+const by=id=>document.getElementById(id)
+const zones={
+'全图':[[0,0,1664,1568],'Paint10 的线稿保持不变。Paint12 从 Paint10 上色层重算，按同一物体组织亮面、过渡与背光。'],
+'刘海':[[357,20,1243,788],'看发箍下的灰斑、额前弧光与发梢交叠处。中央一束的亮面随发束转弯，两侧逐渐淡出。'],
+'双眼':[[294,686,1295,1020],'两眼沿用同一组参考稿，分别顺着原来的虹膜调整反射。保留泪光、脸颊留白与上睑位置。'],
+'服饰':[[196,1222,1306,1568],'蓝色领角处在下巴投影里，白结从结心向外展开。两肩的浅色镶边仍沿用原线稿。']}
+let zone='全图'
+const ref=by('ref'),mode=by('mode'),view=by('view'),item=by('item'),range=by('range')
+for(const name of Object.keys(zones)){
+  const btn=document.createElement('button')
+  btn.textContent=name
+  btn.onclick=()=>{item.value='';zone=name;render()}
+  by('area').append(btn)
+}
+data.objects.forEach((obj,i)=>item.add(new Option(obj.id+'　'+obj.label,String(i))))
+function place(){
+  const pct=range.value/10
+  const frame=view.getBoundingClientRect(),photo=by('before').getBoundingClientRect()
+  const cut=(frame.left-photo.left+frame.width*pct/100)/photo.width
+  by('before').style.clipPath='inset(0 '+(100-100*cut)+'% 0 0)'
+  by('rule').style.left=pct+'%'
+  by('rule').hidden=pct===0||pct===100
+}
+function render(){
+  const ob=item.value===''?null:data.objects[Number(item.value)]
+  const isSource=ref.value==='0'
+  if(isSource) mode.value='result'
+  mode.disabled=isSource
+  const file=mode.value+'.png'
+  const paths=[isSource?'../../Qliuying/source.png':'../../Qliuying-Paint'+ref.value+'/final/'+file,file]
+  by('label').textContent=ref.selectedOptions[0].text
+  let [x,y,r,b]=ob?ob.bbox:zones[zone][0]
+  if(ob){x=Math.max(0,x-26);y=Math.max(0,y-26);r=Math.min(1664,r+26);b=Math.min(1568,b+26)}
+  view.style.aspectRatio=(r-x)+'/'+(b-y)
+  view.style.width=Math.min(1260,Math.max(410,(innerHeight-252)*(r-x)/(b-y)),(r-x)*2.3)+'px'
+  for(const [i,key] of ['before','after'].entries()){
+    const img=by(key)
+    if(img.getAttribute('src')!==paths[i])img.setAttribute('src',paths[i])
+    img.style.width=(1664*100/(r-x))+'%'
+    img.style.height=(1568*100/(b-y))+'%'
+    img.style.left=(-x*100/(r-x))+'%'
+    img.style.top=(-y*100/(b-y))+'%'
+  }
+  for(const btn of by('area').children)btn.setAttribute('aria-pressed',String(!ob&&btn.textContent===zone))
+  by('caption').textContent=ob?'主稿 '+ob.main+'　辅助稿 '+ob.support:'1664 × 1568　·　线稿已冻结'
+  by('note').textContent=ob?ob.reason:zones[zone][1]
+  place()
+}
+function drag(ev){
+  const r=view.getBoundingClientRect()
+  range.value=1000*(ev.clientX-r.left)/r.width
+  place()
+}
+view.onpointerdown=ev=>{view.setPointerCapture(ev.pointerId);drag(ev)}
+view.onpointermove=ev=>{if(view.hasPointerCapture(ev.pointerId))drag(ev)}
+range.oninput=place
+ref.onchange=mode.onchange=item.onchange=render
+window.addEventListener('resize',render)
+render()
+</script>
+</html>

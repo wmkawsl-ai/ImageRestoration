@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>达妮娅 · Paint13 全图对照</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f5f5f1;color:#2d3641;font:15px/1.6 "Segoe UI","Microsoft YaHei",sans-serif}
+main{max-width:1390px;margin:auto;padding:24px clamp(14px,3.2vw,46px)}
+header,.toolbar,nav,footer,.notes{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header,.toolbar{justify-content:space-between}
+header{border-bottom:1px solid #dce0dd;padding-bottom:13px}
+h1{margin:1px 0 0;line-height:1.25;font-size:clamp(20px,2.5vw,30px);font-weight:620}
+small{font-weight:600;letter-spacing:.11em;color:#347372}
+a{color:#296760;text-underline-offset:4px}
+header nav,footer{gap:16px;font-size:14px}
+.toolbar{margin:15px 0}
+button,select{background:#fff;border:1px solid #d3dada;border-radius:7px;font:inherit;color:inherit;padding:7px 12px;cursor:pointer;max-width:100%}
+button[aria-pressed=true]{background:#235c5d;border-color:#235c5d;color:white}
+button:hover,select:hover{border-color:#235c5d}
+#area{margin:auto;max-width:100%}
+#view{position:relative;overflow:hidden;touch-action:pan-y;cursor:ew-resize;background:white;box-shadow:0 1px 4px #2634381f;border-radius:8px}
+#view img{position:absolute;pointer-events:none;user-select:none;max-width:none}
+#mark{position:absolute;height:100%;top:0;width:2px;transform:translateX(-50%);background:white;box-shadow:0 0 3px #142a3966;pointer-events:none}
+#mark:after{content:'↔';position:absolute;top:50%;left:50%;border-radius:50%;background:#fff;color:#235c5d;font:bold 18px/32px Arial;width:32px;text-align:center;transform:translate(-50%,-50%);box-shadow:0 1px 8px #142a3930}
+#rail{display:flex;align-items:center;gap:10px;margin:10px 0;font-size:14px}
+#rail input{min-width:38px;flex:1;accent-color:#235c5d}
+#rail b{white-space:nowrap;font-weight:600}
+.notes{margin:15px 0 9px;gap:15px}
+#note{flex:1;min-width:min(100%,360px);margin:0}
+#info{margin:8px 0 18px;color:#596373;font-size:13px}
+footer{border-top:1px solid #dce0dd;padding-top:12px}
+@media(max-width:650px){main{padding-top:13px}button,select{font-size:14px;padding:7px 10px}nav{gap:5px}#rail{font-size:12px;gap:6px}header nav,footer{gap:12px}.notes{gap:6px}}
+</style>
+<main>
+<header>
+<div><small>DANIYA　/　PAINT 13</small><h1>达妮娅 · 全图修复对照</h1></div>
+<nav><a href="native.png">候选原生尺度</a><a href="result.png">四倍全图</a><a href="result.psd" download>双层 PSD</a></nav>
+</header>
+<div class="toolbar">
+<nav id="zones" aria-label="取景范围"></nav>
+<label>对照　<select id="ref">
+<option value="orig">原图</option>
+<option value="p10">Paint10</option>
+<option value="v8">V8.1</option>
+<option value="base">H3 拼接稿</option>
+</select></label></div>
+<div id="area">
+<div id="view"><img alt="Paint13" id="after"><img alt="参照" id="before"><span id="mark"></span></div>
+<div id="rail"><b id="label"></b><input type="range" aria-label="左右对比位置" min="0" max="1000" value="500" id="range"><b>Paint13</b></div>
+</div>
+<div class="notes"><select id="decision" aria-label="逐项查看"><option value="">查看纠偏记录</option></select><p id="note"></p></div>
+<p id="info">拖动分界线，或用方向键调节滑块。左侧可切换参照，右侧固定为 Paint13。选取纠偏记录会切换到同尺寸的 H3 拼接稿。</p>
+<footer><a href="compare.png">三列局部对照</a><a href="ink.png">线稿层</a><a href="color.png">上色层</a><a href="changes.png">实际纠偏范围</a><a href="stitched4.png">完整 H3 拼接稿</a><a href="review.json">审稿表</a><a href="audit.json">核验数据</a></footer>
+</main>
+<script>
+const {review:spec,kept}=/*DATA*/{}
+const $=id=>document.getElementById(id)
+const picker=$('decision'), ref=$('ref'), view=$('view'), slider=$('range')
+const sources={base:'stitched4.png',orig:'../../../data/daniya/original.jpg',p10:'../../daniya-paint10/Final/Daniya-Paint10.png',v8:'../../../data/daniya/base/merged.png'}
+const zones={
+  '全图':[[0,0,886,1920],'10 个主窗拼接后局部修正 10 处。四倍图有 '+(kept*100).toFixed(2)+'% 的像素与 H3 拼接稿完全相同。'],
+  '发饰':[[82,80,855,525],'浅色刘海与黑色发箍来自主窗，保留耳朵周围的白色绒毛。'],
+  '双眼':[[198,407,698,678],'保留主窗的粉瞳和外眼角分开的几笔。眼睛特写加重了睫毛并改了瞳色，两边都没有采用。'],
+  '双手':[[0,644,885,977],'减淡拇指甲封闭的轮廓，恢复右腕旁的青色方点。'],
+  '钥匙':[[303,800,553,1053],'看看钥匙扣环、齿和衣襟的接点。原图在这里很模糊，金属构造由 H3 推测。'],
+  '蝴蝶结':[[246,1072,705,1415],'保留两翼的金线断口，观察中央宝石和链条过渡。'],
+  '链条':[[337,1184,665,1618],'上下两段采用同一组候选，保留链环反光，去掉左侧蓝缎带上的竖线。'],
+  '小猫':[[0,1470,324,1870],'保留白色下颌和爪子的阴影。猫的配饰和眼神可以对照原图查看。']
+}
+const labels=['左侧浅金花纹','粉色花瓣','青色方点','左拇指甲','指节','右拇指甲','钥匙','上段链条','下段链条','左侧缎带']
+let zone='双眼', left=0, width=0
+for(const name of Object.keys(zones)){
+ const btn=document.createElement('button')
+ btn.textContent=name
+ btn.onclick=()=>{zone=name;picker.value='';draw()}
+ $('zones').append(btn)
+}
+spec.edits.forEach((e,i)=>picker.add(new Option(String(i+1).padStart(2,'0')+'　'+labels[i],String(i))))
+function divider(){
+ const p=slider.value/1000
+ const end=left+width*p
+ $('before').style.clipPath='inset(0 '+(100*(1-end/886))+'% 0 0)'
+ $('mark').style.left=100*p+'%'
+ $('mark').hidden=p===0||p===1
+}
+function draw(){
+ const selected=picker.value===''?null:spec.edits[Number(picker.value)]
+ let [x,y,r,b]=zones[zone][0]
+ if(selected){
+   const pts=[...selected.path.matchAll(/(\d+),(\d+)/g)]
+   const xs=pts.map(p=>+p[1]),ys=pts.map(p=>+p[2])
+   x=Math.max(0,Math.min(...xs)-62);r=Math.min(886,Math.max(...xs)+62)
+   y=Math.max(0,Math.min(...ys)-54);b=Math.min(1920,Math.max(...ys)+54)
+ }
+
+ width=r-x;left=x
+ const height=b-y
+ $('area').style.width=Math.min(1230,Math.max(360,(innerHeight-265)*width/height),width*4.2)+'px'
+ view.style.aspectRatio=width+'/'+height
+ $('note').textContent=selected?selected.note+'　取自 '+selected.from:zones[zone][1]
+ for(const btn of $('zones').children)btn.setAttribute('aria-pressed',String(!selected&&btn.textContent===zone))
+ $('label').textContent=ref.selectedOptions[0].text
+ for(const [id,url,w] of [['before',sources[ref.value],886],['after','result.png',886]]){
+   const img=$(id)
+   if(img.getAttribute('src')!==url)img.setAttribute('src',url)
+   img.style.left=-x/width*100+'%';img.style.top=-y/height*100+'%'
+   img.style.width=100*w/width+'%';img.style.height=192000/height+'%'
+ }
+ divider()
+}
+function move(e){const r=view.getBoundingClientRect(); slider.value=1000*(e.clientX-r.left)/r.width;divider()}
+view.onpointerdown=e=>{view.setPointerCapture(e.pointerId);move(e)}
+view.onpointermove=e=>{if(view.hasPointerCapture(e.pointerId))move(e)}
+slider.oninput=divider
+picker.onchange=()=>{if(picker.value!=='')ref.value='base';draw()}
+ref.onchange=draw
+window.addEventListener('resize',draw)
+draw()
+</script>
+</html>

@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Paint10 · 逐笔审稿</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f5ef;color:#243936;font:14px/1.6 system-ui,"Microsoft YaHei",sans-serif}
+main{max-width:1560px;margin:auto;padding:18px 28px}header,.row,.controls{display:flex;align-items:center;gap:9px;flex-wrap:wrap}header,.row{justify-content:space-between}
+h1{font-weight:590;font-size:24px;margin:0;letter-spacing:.3px}h1 span{color:#237369;font:600 22px Georgia,serif;padding-right:14px}
+p{margin:3px 0;color:#63756f;font-size:13px}a,button,select{font:inherit;background:white;border:1px solid #cfd9d2;color:#30534d;padding:6px 11px;border-radius:7px;cursor:pointer;text-decoration:none}
+button:hover,select:hover,a:hover{border-color:#26796d}.cta{background:#185f56;color:white}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 352px;gap:17px;align-items:start;margin-top:14px}
+section,aside{min-width:0;background:#fff;border:1px solid #dfe1d9;border-radius:11px;overflow:hidden}
+.row,#note,#legend{padding:11px 14px}
+#stage{position:relative;margin:auto;cursor:ew-resize;touch-action:pan-y;background:#f8f7f3}
+canvas{display:block;width:100%;height:100%}
+.caption{position:absolute;top:9px;padding:4px 10px;background:#243937cf;color:white;border-radius:5px;pointer-events:none;font-size:12px}
+#before{left:8px}#after{right:8px}
+#cut{position:absolute;width:2px;top:0;bottom:0;pointer-events:none;background:#fff;box-shadow:0 0 3px #48534d}
+#cut:after{content:'↔';position:absolute;top:50%;left:1px;width:29px;text-align:center;line-height:29px;transform:translate(-50%,-50%);background:#fff;box-shadow:0 0 4px #2333;border-radius:50%}
+#range{flex:1;accent-color:#176d65;min-width:80px}
+#legend{background:#f9faf7;font-size:13px;border-bottom:1px solid #e3e6df}
+#rows{max-height:61vh;overflow:auto;padding:0 8px 10px}#rows button{font-size:13px;text-align:left;width:100%;margin-top:5px;border:1px solid transparent;padding:8px 9px}
+#rows button:hover,#rows button.on{background:#f0f7f4;border-color:#a8c7bf}small{display:block;color:#71817b;margin-top:3px}
+em{font:600 12px Consolas,"Microsoft YaHei";padding-right:9px;color:#15776e}em.skip{color:#b84b39}em.lock{color:#5d5e96}em.tip{color:#896025}
+#note{background:#f8faf7;border-top:1px solid #e3e6df;font-size:13px}footer{margin-top:12px;font-size:12px}footer a{border:0;background:none;padding:0;color:#226e63;margin-right:14px}
+@media(max-width:940px){main{padding:12px}.grid{grid-template-columns:1fr}.row{padding:10px}#rows{max-height:45vh}select,button,a{padding:5px 7px}}
+</style>
+<main>
+<header><div><h1><span>Paint10</span>逐笔审稿</h1><p id="stats"></p></div>
+<div class="controls"><a href="decisions.txt">审稿原文</a><a href="result.psd">双层 PSD</a><a href="result.png" class="cta">全尺寸 PNG</a></div></header>
+<div class="grid"><section>
+<div class="row"><div class="controls"><strong>左侧对照</strong><select id="source" aria-label="对照版本"></select></div><div class="controls">
+<button id="whole">全图</button><button id="hide">隐藏路径</button><button id="solo">只看成图</button></div></div>
+<div id="stage"><canvas id="image"></canvas><span id="before" class="caption"></span><span id="after" class="caption">逐笔回填</span><div id="cut"></div></div>
+<div class="row">成图<input type="range" id="range" value="50" aria-label="对比分界">对照</div>
+<div id="note">拖动分界线比较。点击审稿条目可定位笔画，查看对应的 H3 候选。</div>
+</section><aside>
+<div class="row"><select id="window" aria-label="选择窗口"><option value="">全部窗口</option></select><select id="op" aria-label="筛选"><option value="">所有动作</option><option value="active">已采纳</option></select><b id="count"></b></div>
+<div id="legend"></div><div id="rows"></div>
+</aside></div>
+<footer><a href="audit.json">核验记录</a><a href="ink.png">线稿</a><a href="color.png">上色</a><a href="../evidence/">候选与差异图</a>彩色标记为审稿路径。交叠处按主要笔画归属统计。按 1、2、3 切换对照、分屏和成图。</footer>
+</main>
+<script>
+const data=/*MODEL*/{}, $=id=>document.getElementById(id), C=$('image'), ctx=C.getContext('2d')
+const [W,H]=data.size,full=[0,0,W,H],ops={copy:'回填',tip:'收笔',skip:'舍弃',lift:'去影',lock:'锁定'}
+const colors={copy:'#027968',tip:'#a16814',skip:'#bf4234',lift:'#b34794',lock:'#525cab'}
+const cache=new Map()
+let rect=full,sel=null,left,right,version=0,marked=false
+function img(url){
+ if(!cache.has(url)){
+  if(cache.size>6)cache.delete(cache.keys().next().value)
+  cache.set(url,new Promise((resolve,reject)=>{const a=new Image();a.onload=()=>resolve(a);a.onerror=()=>reject(url);a.src=url}))
+ }
+ return cache.get(url)
+}
+function choices(){
+ const k=sel?.window||$('window').value,v=$('source').value
+ $('source').replaceChildren()
+ const refs=Object.keys(data.refs)
+ if(refs.includes('自动稿'))refs.unshift(refs.pop())
+ for(const key of refs)$('source').add(new Option(key,key))
+ for(const key of Object.keys(data.donors)){
+  if(k&&key.startsWith(k+'/'))$('source').add(new Option('H3 · '+key.split('/')[1],key))
+ }
+ if(k&&sel&&v.includes('/'))$('source').value=sel.window+'/'+sel.seed
+ else if([...$('source').options].some(a=>a.value===v))$('source').value=v
+}
+function focus(){
+ const k=$('window').value
+ if(!k)rect=full
+ else{const [x,y,n]=data.boxes[k];rect=[x,y,n,n]}
+ sel=null;marked=false;choices();$('note').textContent='拖动分界线比较，点击一笔可定位并查看候选。';render()
+}
+function list(){
+ const k=$('window').value,op=$('op').value
+ const rows=data.rows.filter(r=>(!k||r.window===k)&&(!op||r.op===op||op==='active'&&r.pixels))
+ $('legend').textContent=data.report[k]||'先看整幅图，再按窗口和动作筛选。锁定保护位置，舍弃只否决指定提议。'
+ $('count').textContent=rows.length+' 项';$('rows').replaceChildren()
+ for(const r of rows){
+  const b=document.createElement('button'),tag=document.createElement('em'),sub=document.createElement('small')
+  tag.className=r.op;tag.textContent=r.id+' '+ops[r.op];sub.textContent=r.window+' · '+r.seed+(r.pixels?'　'+r.pixels.toLocaleString()+' px':'')
+  b.append(tag,r.reason,sub);$('rows').append(b)
+  b.onclick=()=>{
+   document.querySelectorAll('#rows button.on').forEach(el=>el.classList.remove('on'));b.classList.add('on')
+   sel=r;marked=true
+   const [x,y,n]=data.boxes[r.window]
+   const axis=i=>{const a=r.path.map(p=>p[i]);return [Math.min(...a),Math.max(...a)]}
+   const [l,t]=axis(0),[u,v]=axis(1)
+   const side=Math.min(n,Math.max(n*.33,Math.max(t-l,v-u)*1.55+4*r.width))
+   const clip=(min,mid)=>Math.max(min,Math.min(min+n-side,mid-side/2))
+   rect=[clip(x,(l+t)/2),clip(y,(u+v)/2),side,side]
+   choices()
+   $('note').textContent=r.id+' · '+ops[r.op]+'　'+r.reason+'　｜　候选 '+r.seed+'　强度 '+r.strength
+   render()
+  }
+ }
+}
+async function render(){
+ const key=$('source').value,id=++version
+ const [x,y,w,h]=rect
+ try{
+  const [a,b]=await Promise.all([img(data.refs[key]||data.donors[key]),img('result.png')])
+  if(id!==version)return
+  const [sx,sy,n]=data.refs[key]?[0,0,W]:data.boxes[key.split('/')[0]]
+  left=[a,sx,sy,a.width/n];right=b
+  const scale=Math.min(2400/w,2000/h,Math.max(1,1040/w))
+  C.width=Math.round(w*scale);C.height=Math.round(h*scale)
+  $('stage').style.aspectRatio=w+'/'+h;$('stage').style.maxWidth='min(100%, '+(68*w/h)+'vh)'
+  $('before').textContent=$('source').selectedOptions[0].text;draw()
+ }catch(err){if(id===version)$('note').textContent='找不到对照图，请在原工程目录中查看。'+err}
+}
+function draw(){
+ if(!right)return
+ const [x,y,w,h]=rect,p=Number($('range').value)/100,cw=C.width,ch=C.height
+ ctx.imageSmoothingQuality='high';ctx.drawImage(right,x,y,w,h,0,0,cw,ch)
+ const [a,ox,oy,s]=left
+ ctx.save();ctx.beginPath();ctx.rect(0,0,p*cw,ch);ctx.clip()
+ ctx.drawImage(a,(x-ox)*s,(y-oy)*s,w*s,h*s,0,0,cw,ch);ctx.restore()
+ $('cut').style.left=p*100+'%';$('cut').hidden=p===1||!p;$('before').hidden=p<.16;$('after').hidden=p>.84
+ $('solo').textContent=p?'只看成图':'恢复对照';$('hide').textContent=marked?'隐藏路径':'显示路径';$('hide').disabled=!sel
+ if(sel&&marked){
+  const pts=sel.path.map(([a,b])=>[(a-x)*cw/w,(b-y)*ch/h])
+  ctx.save();ctx.beginPath();ctx.moveTo(...pts[0]);if(sel.op==='tip')ctx.bezierCurveTo(...pts.slice(1).flat())
+  else for(const pt of pts.slice(1))ctx.lineTo(...pt)
+  ctx.lineCap='round';ctx.lineJoin='round';ctx.lineWidth=5*cw/C.clientWidth;ctx.strokeStyle='white';ctx.stroke()
+  ctx.lineWidth*=.55;ctx.strokeStyle=colors[sel.op];ctx.stroke();ctx.restore()
+ }
+}
+for(const k of Object.keys(data.boxes))$('window').add(new Option(k,k))
+for(const [k,v] of Object.entries(ops))$('op').add(new Option(v,k))
+$('stats').textContent=W+' × '+H+'　·　'+data.rows.length+' 项审稿　·　'+data.rows.filter(r=>r.pixels).length+' 项写入　·　'+data.changed.toLocaleString()+' 像素变化'
+$('source').onchange=render;$('window').onchange=()=>{list();focus()};$('op').onchange=()=>{list();focus()}
+$('whole').onclick=()=>{$('window').value='';list();focus()}
+$('hide').onclick=()=>{marked=!marked;draw()};$('solo').onclick=()=>{$('range').value=+$('range').value?0:50;draw()}
+$('range').oninput=draw
+const stage=$('stage')
+function drag(e){const b=stage.getBoundingClientRect();$('range').value=100*(e.clientX-b.x)/b.width;draw()}
+stage.onpointerdown=e=>{stage.setPointerCapture(e.pointerId);drag(e)}
+stage.onpointermove=e=>{if(stage.hasPointerCapture(e.pointerId))drag(e)}
+document.onkeydown=e=>{if(['1','2','3'].includes(e.key)){$('range').value=(3-Number(e.key))*50;draw()}}
+list();focus()
+</script></html>

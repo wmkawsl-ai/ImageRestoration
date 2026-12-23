@@ -1,0 +1,4 @@
+interface:
+  display_name: "Paint10 插画修复"
+  short_description: "用 H3 候选逐笔审稿后回填插画，保留神态和留白，导出双层 PSD"
+  default_prompt: "用 $paint10-restore 修复这张插画，优先复用本图的 H3 候选，逐笔审稿后回填，复查神态与留白，提供全图、双层 PSD 和对照页。"

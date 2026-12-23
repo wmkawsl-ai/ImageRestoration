@@ -1,0 +1,7 @@
+# CPU base and review utilities. Install GPU dependencies separately for H3.
+numpy==2.2.6
+opencv-python-headless==4.13.0.92
+pillow==12.2.0
+pytoshop==1.2.1
+six==1.17.0
+scipy==1.15.3

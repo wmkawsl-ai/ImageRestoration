@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Paint11 · Qliuying 逐块审色</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f5ef;color:#243936;font:14px/1.6 system-ui,"Microsoft YaHei",sans-serif}
+main{max-width:1560px;margin:auto;padding:18px 28px}header,.row,.controls{display:flex;align-items:center;gap:9px;flex-wrap:wrap}header,.row{justify-content:space-between}
+h1{font-weight:590;font-size:24px;margin:0;letter-spacing:.3px}h1 span{color:#237369;font:600 22px Georgia,serif;padding-right:14px}
+p{margin:3px 0;color:#63756f;font-size:13px}a,button,select{font:inherit;background:white;border:1px solid #cfd9d2;color:#30534d;padding:6px 11px;border-radius:7px;cursor:pointer;text-decoration:none}
+button:hover,select:hover,a:hover{border-color:#26796d}.cta{background:#185f56;color:white}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 352px;gap:17px;align-items:start;margin-top:14px}
+section,aside{min-width:0;background:#fff;border:1px solid #dfe1d9;border-radius:11px;overflow:hidden}
+.row,#note,#legend{padding:11px 14px}
+#stage{position:relative;margin:auto;cursor:ew-resize;touch-action:pan-y;background:#f8f7f3}
+canvas{display:block;width:100%;height:100%}
+.caption{position:absolute;top:9px;padding:4px 10px;background:#243937cf;color:white;border-radius:5px;pointer-events:none;font-size:12px}
+#before{left:8px}#after{right:8px}
+#cut{position:absolute;width:2px;top:0;bottom:0;pointer-events:none;background:#fff;box-shadow:0 0 3px #48534d}
+#cut:after{content:'↔';position:absolute;top:50%;left:1px;width:29px;text-align:center;line-height:29px;transform:translate(-50%,-50%);background:#fff;box-shadow:0 0 4px #2333;border-radius:50%}
+#range{flex:1;accent-color:#176d65;min-width:80px}
+#legend{background:#f9faf7;font-size:13px;border-bottom:1px solid #e3e6df}
+#rows{max-height:61vh;overflow:auto;padding:0 8px 10px}#rows button{font-size:13px;text-align:left;width:100%;margin-top:5px;border:1px solid transparent;padding:8px 9px}
+#rows button:hover,#rows button.on{background:#f0f7f4;border-color:#a8c7bf}small{display:block;color:#71817b;margin-top:3px}
+em{font:600 12px Consolas,"Microsoft YaHei";padding-right:9px;color:#15776e}em.skip{color:#b84b39}em.lock{color:#5d5e96}em.tip{color:#896025}
+#note{background:#f8faf7;border-top:1px solid #e3e6df;font-size:13px}footer{margin-top:12px;font-size:12px}footer a{border:0;background:none;padding:0;color:#226e63;margin-right:14px}
+button.on{background:#235d55;color:#fff}#rows button.on{color:inherit}header{margin-bottom:15px}
+button:disabled{opacity:.45;cursor:auto}em.shade{color:#735c93}em.light{color:#9a6931}em.keep{color:#486394}
+#stage{aspect-ratio:1664/1568}#views{display:flex;gap:6px;flex-wrap:wrap}
+#rows{max-height:58vh}.swatch{display:inline-block;border-radius:4px;width:48px;height:10px;margin:0 8px 0 0;border:1px solid #0002}
+@media(max-width:940px){main{padding:10px}.grid{grid-template-columns:1fr}.row{padding:9px}#rows{max-height:45vh}select,button,a{padding:5px 7px}h1{font-size:20px}}
+</style>
+<main><header><div><h1><span>Paint11</span>Qliuying　逐块审色</h1><p id="stats"></p></div>
+<div class="controls"><a href="color.png">上色层</a><a href="result.psd">双层 PSD</a><a class="cta" href="result.png">高清 PNG</a></div></header>
+<nav id="views"></nav>
+<div class="grid"><section>
+<div class="row"><div class="controls"><select id="source" aria-label="左侧对照">
+<option value="p10">Paint10 成图</option><option value="original">原始 JPG</option><option value="color">Paint10 上色</option><option value="donor" disabled>所选 H3</option></select>
+<select id="mode" aria-label="右侧版本">
+<option value="result.png">Paint11 成图</option><option value="color.png">Paint11 上色</option>
+<option value="steps/1-base.png">① 固有色</option><option value="steps/2-ambient.png">② 加环境色</option>
+<option value="steps/3-shade.png">③ 加阴影</option><option value="steps/4-light.png">④ 加高光</option>
+</select></div>
+<div class="controls"><button id="hide" disabled>显示区域</button><button id="solo">只看右图</button></div></div>
+<div id="stage"><canvas id="image"></canvas><span class="caption" id="before"></span><span class="caption" id="after"></span><div id="cut"></div></div>
+<div class="row">右图<input type="range" id="range" value="50" aria-label="对照分界">左图</div>
+<div id="note"></div></section>
+<aside><div class="row"><strong>审色记录</strong><select id="filter" aria-label="筛选处理阶段"><option value="">全部决定</option></select><b id="count"></b></div>
+<div id="legend">点选记录看细节。选中后可切换到对应 H3 或显示色块边界。</div><div id="rows"></div></aside></div>
+<footer><a href="blocks.txt">审色表</a><a href="ink.png">冻结线稿</a><a href="audit.json">核验记录</a><a href="../evidence/">拆色对照</a>
+按 1、2、3 查看左图、分屏和右图。色块外框标记计划边界，实际影响受羽化、色差和保护区限制。</footer>
+</main>
+<script>
+const data=/*MODEL*/{}, $=id=>document.getElementById(id), C=$('image'), ctx=C.getContext('2d')
+const [W,H]=data.size, areas={'全图':['',0,0,W,H],'发根和发箍':['H',360,0,820,404],'刘海':['H',305,117,1010,705],'耳侧与发饰':['H',1080,96,584,1117],'双眼':['E',306,657,968,363],'衣领和披肩':['C',201,1248,1100,320]}
+const phases={base:'固有色',ambient:'环境色',shade:'阴影',light:'高光',keep:'保护',skip:'舍弃'}
+const props={p10:data.p10+'/result.png',original:data.original,color:data.p10+'/color.png'}
+const cache=new Map()
+let view='全图',rect=[0,0,W,H],selection,mark=false,version=0,left,right
+function img(url){
+ if(!cache.has(url)){
+  if(cache.size>6)cache.delete(cache.keys().next().value)
+  cache.set(url,new Promise((res,rej)=>{let i=new Image();i.onload=()=>res(i);i.onerror=()=>rej(url);i.src=url}))
+ }
+ return cache.get(url)
+}
+function jump(name){
+ view=name;rect=areas[name].slice(1);selection=null;mark=false
+ for(const b of $('views').children)b.classList.toggle('on',b.textContent===name)
+ $('rows').scrollTop=0;list();render()
+}
+function list(){
+ const filter=$('filter').value,prefix=areas[view][0]
+ const region=r=>{
+  if(prefix!=='H')return r.id.startsWith(prefix)
+  if(r.id[0]!=='H')return false
+  const n=Number(r.id.slice(1))
+  if(view==='发根和发箍')return n<=9||[41,42,46,51].includes(n)
+  if(view==='刘海')return (n>=15&&n<=29)||[43,44,47,48,49].includes(n)
+  return (n>=10&&n<=14)||(n>=30&&n<=40)||[45,50].includes(n)
+ }
+ const rows=data.rows.filter(r=>region(r)&&(!filter||r.phase===filter))
+ $('count').textContent=rows.length+' 项';$('rows').replaceChildren()
+ for(const r of rows){
+  const btn=document.createElement('button'),tag=document.createElement('em'),note=document.createElement('small')
+  tag.textContent=r.id+' '+phases[r.phase];tag.className=r.phase
+  const [key,seed]=data.keys[r.key]
+  if(r.gain){
+   const s=document.createElement('span');s.className='swatch'
+   s.style.background='linear-gradient(90deg,'+r.ramp.split('/').slice(2).map(c=>'#'+c).join(',')+')'
+   note.append(s)
+  }
+  note.append(key+' · '+seed+(r.gain?'　强度 '+r.gain:''));btn.append(tag,r.why,note)
+  btn.onclick=()=>{
+   selection=r;mark=false
+   for(const b of $('rows').children)b.classList.toggle('on',b===btn)
+   const [x,y,n]=data.boxes[key],pts=r.path.match(/[0-9]+,[0-9]+/g).map(a=>a.split(',').map(Number))
+   const axis=k=>{const v=pts.map(a=>a[k]);return [Math.min(...v),Math.max(...v)]}
+   const [l,h]=axis(0),[t,b]=axis(1),w=Math.min(n,Math.max(410,(h-l)*1.6,(b-t)*2)),height=Math.min(n,Math.max(w*.65,(b-t)*1.45))
+   rect=[Math.max(x,Math.min(x+n-w,(h+l-w)/2)),Math.max(y,Math.min(y+n-height,(t+b-height)/2)),w,height]
+   render()
+  }
+  $('rows').append(btn)
+ }
+}
+async function render(){
+ const v=++version,ms=$('mode'),ls=$('source')
+ $('hide').disabled=!selection;ls.options[3].disabled=!selection
+ if(!selection&&ls.value==='donor')ls.value=ms.value==='result.png'?'p10':'color'
+ const donor=ls.value==='donor'
+ const url=donor?data.urls[selection.key]:props[ls.value]
+ const [ox,oy,n]=donor?data.boxes[data.keys[selection.key][0]]:[0,0,W]
+ try{
+ const [a,b]=await Promise.all([img(url),img(ms.value)])
+ if(v!==version)return
+ const [x,y,w,h]=rect
+ left=[a,ox,oy,a.width/n];right=b
+ const scale=Math.max(1,Math.min(2,1300/w))
+ C.width=Math.round(w*scale);C.height=Math.round(h*scale)
+ $('stage').style.aspectRatio=w+'/'+h;$('stage').style.maxWidth='min(100%, '+(66*w/h)+'vh)'
+ $('before').textContent=donor?'H3 · '+data.keys[selection.key][1]:ls.selectedOptions[0].text
+ $('after').textContent=ms.selectedOptions[0].text
+ $('note').textContent=selection?selection.id+'   '+selection.why:'拖动分界线看同一位置的变化。选择上色步骤可单独比较颜色。'
+ draw()
+ }catch(err){$('note').textContent='未找到图像 '+err}
+}
+function draw(){
+ if(!right)return
+ const [x,y,w,h]=rect,cw=C.width,ch=C.height,p=+$('range').value/100
+ ctx.imageSmoothingQuality='high';ctx.drawImage(right,x,y,w,h,0,0,cw,ch)
+ const [a,ox,oy,s]=left
+ ctx.save();ctx.beginPath();ctx.rect(0,0,p*cw,ch);ctx.clip()
+ ctx.drawImage(a,(x-ox)*s,(y-oy)*s,w*s,h*s,0,0,cw,ch);ctx.restore()
+ $('cut').style.left=p*100+'%';$('cut').hidden=p===1||!p;$('before').hidden=p<.17;$('after').hidden=p>.83
+ $('solo').textContent=p?'只看右图':'恢复对照';$('hide').textContent=mark?'隐藏区域':'显示区域'
+ if(mark&&selection){
+  const s=selection.path.replace(/([QC])\s*/g,' $1 ').trim().split(/\s+/)
+  let side=0,d=''
+  for(const token of s){
+   if(token==='Q'||token==='C'){d+=token;side=token==='Q'?2:3}
+   else{d+=(side>0?' ':d?' L':'M')+token;side--}
+  }
+  const path=new Path2D(d+' Z');ctx.save();ctx.scale(cw/w,ch/h);ctx.translate(-x,-y)
+  ctx.lineWidth=3*w/C.clientWidth;ctx.strokeStyle='white';ctx.stroke(path)
+  ctx.lineWidth*=.5;ctx.strokeStyle='#11796a';ctx.stroke(path);ctx.restore()
+ }
+}
+for(const name of Object.keys(areas)){
+ const b=document.createElement('button');b.textContent=name;b.onclick=()=>jump(name);$('views').append(b)
+}
+for(const [v,l] of Object.entries(phases))$('filter').add(new Option(l,v))
+$('stats').textContent=W+' × '+H+'　·　'+data.rows.length+' 项审色　·　'+data.rows.filter(r=>r.written).length+' 块回填　·　线稿像素未改动'
+$('filter').onchange=()=>jump(view)
+$('source').onchange=()=>{if($('source').value==='color')$('mode').value='color.png';else if($('source').value!=='donor')$('mode').value='result.png';render()}
+$('mode').onchange=()=>{if(['p10','color'].includes($('source').value))$('source').value=$('mode').value==='result.png'?'p10':'color';render()}
+$('hide').onclick=()=>{mark=!mark;draw()};$('solo').onclick=()=>{$('range').value=+$('range').value?0:50;draw()}
+$('range').oninput=draw
+function slide(e){const r=$('stage').getBoundingClientRect();$('range').value=100*(e.clientX-r.x)/r.width;draw()}
+$('stage').onpointerdown=e=>{$('stage').setPointerCapture(e.pointerId);slide(e)}
+$('stage').onpointermove=e=>{if($('stage').hasPointerCapture(e.pointerId))slide(e)}
+document.onkeydown=e=>{if(['1','2','3'].includes(e.key)){$('range').value=(3-Number(e.key))*50;draw()}}
+jump('全图')
+</script></html>

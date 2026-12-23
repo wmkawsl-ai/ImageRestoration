@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Qliuying · Paint13 逐物体纠偏</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f5f5f1;color:#2d3641;font:15px/1.6 "Segoe UI","Microsoft YaHei",sans-serif}
+main{max-width:1390px;margin:auto;padding:24px clamp(14px,3.2vw,46px)}
+header,.toolbar,nav,footer,.notes{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header,.toolbar{justify-content:space-between}
+header{border-bottom:1px solid #dce0dd;padding-bottom:13px}
+h1{margin:1px 0 0;line-height:1.25;font-size:clamp(20px,2.5vw,30px);font-weight:620}
+small{font-weight:600;letter-spacing:.11em;color:#347372}
+a{color:#296760;text-underline-offset:4px}
+header nav,footer{gap:16px;font-size:14px}
+.toolbar{margin:15px 0}
+button,select{background:#fff;border:1px solid #d3dada;border-radius:7px;font:inherit;color:inherit;padding:7px 12px;cursor:pointer;max-width:100%}
+button[aria-pressed=true]{background:#235c5d;border-color:#235c5d;color:white}
+button:hover,select:hover{border-color:#235c5d}
+#area{margin:auto;max-width:100%}
+#view{position:relative;overflow:hidden;touch-action:pan-y;cursor:ew-resize;background:white;box-shadow:0 1px 4px #2634381f;border-radius:8px}
+#view img{position:absolute;pointer-events:none;user-select:none;max-width:none}
+#mark{position:absolute;height:100%;top:0;width:2px;transform:translateX(-50%);background:white;box-shadow:0 0 3px #142a3966;pointer-events:none}
+#mark:after{content:'↔';position:absolute;top:50%;left:50%;border-radius:50%;background:#fff;color:#235c5d;font:bold 18px/32px Arial;width:32px;text-align:center;transform:translate(-50%,-50%);box-shadow:0 1px 8px #142a3930}
+#rail{display:flex;align-items:center;gap:10px;margin:10px 0;font-size:14px}
+#rail input{min-width:38px;flex:1;accent-color:#235c5d}
+#rail b{white-space:nowrap;font-weight:600}
+.notes{margin:15px 0 9px;gap:15px}
+#note{flex:1;min-width:min(100%,360px);margin:0}
+#info{margin:8px 0 18px;color:#596373;font-size:13px}
+footer{border-top:1px solid #dce0dd;padding-top:12px}
+@media(max-width:650px){main{padding-top:13px}button,select{font-size:14px;padding:7px 10px}nav{gap:5px}#rail{font-size:12px;gap:6px}header nav,footer{gap:12px}.notes{gap:6px}}
+</style>
+<main>
+<header>
+<div><small>QLIUYING　/　PAINT 13</small><h1>保留 H3 原笔触，局部纠偏</h1></div>
+<nav><a href="native.png">候选原生尺度</a><a href="result.png">四倍全图</a><a href="result.psd" download>双层 PSD</a></nav>
+</header>
+<div class="toolbar">
+<nav id="zones" aria-label="取景范围"></nav>
+<label>对照　<select id="ref">
+<option value="p12">Paint12</option>
+<option value="base">H3 补边稿</option>
+<option value="lb">56983 左窗</option>
+<option value="orig">原图</option>
+<option value="p10">Paint10</option>
+</select></label></div>
+<div id="area">
+<div id="view"><img alt="Paint13" id="after"><img alt="参照" id="before"><span id="mark"></span></div>
+<div id="rail"><b id="label"></b><input type="range" aria-label="左右对比位置" min="0" max="1000" value="500" id="range"><b>Paint13</b></div>
+</div>
+<div class="notes"><select id="decision" aria-label="逐项查看"><option value="">查看纠偏记录</option></select><p id="note"></p></div>
+<p id="info">拖动分界线查看对应位置。选择 56983 左窗时，左右都只显示该窗覆盖的区域。查看纠偏记录时，左侧自动切到尚未纠偏的 H3 补边稿。</p>
+<footer><a href="compare.png">三列局部对照</a><a href="ink.png">线稿层</a><a href="color.png">上色层</a><a href="changes.png">实际纠偏范围</a><a href="rightWeight.png">右窗权重</a><a href="review.json">审稿表</a><a href="audit.json">核验数据</a></footer>
+</main>
+<script>
+const {spec,stats}=/*DATA*/{}
+const $=id=>document.getElementById(id)
+const picker=$('decision'), ref=$('ref'), view=$('view'), slider=$('range')
+const sources={p12:'../../Qliuying-Paint12/final/result.png',base:'stitched.png',lb:'../../Qliuying/candidates/tile000/56983-aligned.png',orig:'../../Qliuying/source.png',p10:'../../Qliuying-Paint10/final/result.png'}
+const zones={
+  '全图':[[0,0,1087,1024],'同一种子的左右窗补齐画幅。纠偏后，左窗原生像素有 '+(stats.native.unchangedLeftRatio*100).toFixed(2)+'% 完全不变。'],
+  '刘海':[[200,24,828,498],spec.preserve[0][2]],
+  '双眼':[[172,413,855,702],'重点看左眼泪珠、右眼外侧两笔，以及保留下来的蓝色切面。'],
+  '嘴形':[[360,542,814,849],'下沿保留原画的柔和断口，同时恢复右脸小弧和下颌轮廓。'],
+  '衣领':[[136,817,863,1024],'保留 H3 白结与衣褶，去掉左肩新增的白色尖片。'],
+  '补边':[[778,48,1087,1008],spec.edgeNote]
+}
+let zone='全图', left=0, width=0
+for(const name of Object.keys(zones)){
+ const btn=document.createElement('button')
+ btn.textContent=name
+ btn.onclick=()=>{zone=name;picker.value='';if(zone==='补边'&&ref.value==='lb')ref.value='orig';draw()}
+ $('zones').append(btn)
+}
+spec.edits.forEach((e,i)=>picker.add(new Option(e.id+'　'+e.label,String(i))))
+function divider(){
+ const p=slider.value/1000
+ const end=left+width*p
+ $('before').style.clipPath='inset(0 '+(100*(1-end/(ref.value==='lb'?1024:1087)))+'% 0 0)'
+ $('mark').style.left=100*p+'%'
+ $('mark').hidden=p===0||p===1
+}
+function draw(){
+ const selected=picker.value===''?null:spec.edits[Number(picker.value)]
+ let [x,y,r,b]=zones[zone][0]
+ if(selected){
+   const pts=[...selected.path.matchAll(/(\d+),(\d+)/g)]
+   const xs=pts.map(p=>+p[1]),ys=pts.map(p=>+p[2])
+   x=Math.max(0,Math.min(...xs)-62);r=Math.min(1087,Math.max(...xs)+62)
+   y=Math.max(0,Math.min(...ys)-54);b=Math.min(1024,Math.max(...ys)+54)
+ }
+ if(ref.value==='lb')r=Math.min(1024,r)
+ width=r-x;left=x
+ const height=b-y
+ $('area').style.width=Math.min(1230,Math.max(360,(innerHeight-265)*width/height),width*2.9)+'px'
+ view.style.aspectRatio=width+'/'+height
+ $('note').textContent=selected?selected.note+'　取自 '+selected.from:zones[zone][1]
+ for(const btn of $('zones').children)btn.setAttribute('aria-pressed',String(!selected&&btn.textContent===zone))
+ $('label').textContent=ref.selectedOptions[0].text
+ for(const [id,url,w] of [['before',sources[ref.value],ref.value==='lb'?1024:1087],['after','native.png',1087]]){
+   const img=$(id)
+   if(img.getAttribute('src')!==url)img.setAttribute('src',url)
+   img.style.left=-x/width*100+'%';img.style.top=-y/height*100+'%'
+   img.style.width=100*w/width+'%';img.style.height=102400/height+'%'
+ }
+ divider()
+}
+function move(e){const r=view.getBoundingClientRect(); slider.value=1000*(e.clientX-r.left)/r.width;divider()}
+view.onpointerdown=e=>{view.setPointerCapture(e.pointerId);move(e)}
+view.onpointermove=e=>{if(view.hasPointerCapture(e.pointerId))move(e)}
+slider.oninput=divider
+picker.onchange=()=>{if(picker.value!=='')ref.value='base';draw()}
+ref.onchange=draw
+window.addEventListener('resize',draw)
+draw()
+</script>
+</html>
