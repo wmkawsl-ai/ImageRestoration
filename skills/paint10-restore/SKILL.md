@@ -44,7 +44,9 @@ $start = '.\skills\paint10-restore\scripts\Start-Restoration.ps1'
 .\Run.ps1 -Action "Trial$mode" -OutputDirectory $work
 ```
 
-看过最后一轮后，填写 `$seenHash` 为该轮输出的 `trialHash`，`$note` 为实际视觉观察。核对无误后在本地导出并独立检查。不得自动签字、填占位理由或把初稿当作已核验成图。
+Paint13 试填后执行[跨窗光影检查](references/paint13.md#跨窗光影检查)。沿完整物体看渐变有没有中断，分别检查拼接带和局部回填的边缘。特别留意皮肤、天空、衣料等低对比区域。若原有阴影被截断，先换稿、移动接缝或从同一来源取回整段光影，再复审。保护框只能锁住已经拼好的像素。
+
+看过最后一轮后，填写 `$seenHash` 为该轮输出的 `trialHash`，`$note` 为实际视觉观察及仍有疑问的区域。核对无误后在本地导出并独立检查。程序核验只说明文件、重放和像素一致性。不得自动签字、填占位理由或把初稿当作已核验成图。
 
 ```powershell
 .\Run.ps1 -Action "Publish$mode" -OutputDirectory $work -TrialHash $seenHash -ReviewNote $note
