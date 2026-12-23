@@ -1,5 +1,7 @@
 # Paint10 通用逐笔审稿与双层回填
 
+**简体中文** · [English](../en/paint10.md)
+
 [技能说明](../../skills/paint10-restore/SKILL.md) · [安装和依赖](../新图修复.md)
 
 ## 责任与数据流

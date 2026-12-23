@@ -1,5 +1,7 @@
 # ImageRestoration
 
+**简体中文** · [English](README.en.md)
+
 插画高清修复工具，支持四倍放大、线稿与上色分层、候选重绘和逐笔审稿。适合想保留原画神态、细线和留白的插画修复实验。
 
 **[从一张图开始](#先试四倍底图) · [完整模型配置](docs/新图修复.md) · [逐笔审稿](docs/LineJudge/Paint10通用.md) · [Paint13 设计](docs/LineJudge/README.md)**
