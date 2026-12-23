@@ -11,9 +11,10 @@
 | 目标 | 入口 | 需要准备 |
 |---|---|---|
 | 先看线条和底色 | `Base` | Windows、PowerShell 7、Python、MSVC。无需 GPU 或模型 |
+| 一张图直接导出四倍 PNG、双层 PSD 和对照页 | `RestoreCPU` | 同上，导出 V8.1 的线稿和上色 |
 | 自动修复并导出双层 PSD | `Restore` | 另需 CUDA、ComfyUI、MiniMax H3、Qwen3-VL、SAM 及仓库自带的 Pilot15 |
 | 逐笔选择要补、要去掉和要保护的线条 | `PreparePaint10` 至 `CheckPaint10` | 可复用完整候选任务，需看图填写审稿决定 |
-| 研究彩稿拼接与局部纠偏 | [Paint13 源码](src/LineJudge/Paint13/) | 提供两个案例的实现，逐图重放依赖未公开的候选、原图和审稿记录 |
+| 保留彩稿的光影和笔触，纠正遗漏或多画的局部 | [Paint13 通用审稿](docs/LineJudge/README.md#新图审稿) | 复用同图候选或在配置好的 GPU 环境从原图生成。由 Codex 或审稿人逐窗判断 |
 
 ## 先试四倍底图
 
@@ -22,12 +23,23 @@
 ```powershell
 py -3.10 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\Run.ps1 -Action Base -InputImage 'D:\Art\example.jpg' -OutputDirectory .\runs\demo
+.\Run.ps1 -Action RestoreCPU -InputImage 'D:\Art\example.jpg' -OutputDirectory .\runs\demo
+.\Run.ps1 -Action CheckCPU -OutputDirectory .\runs\demo
 ```
 
-打开 `runs/demo/base/merged.png` 查看四倍图。`ink.png` 是带透明度的线稿，`color.png` 是上色层。底图模块使用 C++ 提取笔触，沿局部结构恢复笔压，再用 Python 处理小断口和孤立噪点。
+打开 `runs/demo/final/index.html` 比较原图与四倍成图。同目录有 `result.png`、`result.psd`、透明线稿 `ink.png` 和上色层 `color.png`。若只想生成底图，用 `Base` 查看 `base/merged.png`。底图模块使用 C++ 提取笔触，沿局部结构恢复笔压，再用 Python 处理小断口和孤立噪点。
 
 输入应为单帧、不透明的 JPG 或 PNG。每边 32 至 7500 像素，总像素数不超过 5,625,000。建议先用小图测试，放大四倍后像素总数会变成 16 倍。
+
+## 用 Codex 从一张图开始
+
+在本仓库打开 Codex，附上原图，要求「按 `skills/paint10-restore/SKILL.md` 修到成图，保留神态和留白」。[技能](skills/paint10-restore/SKILL.md)沿用原名称。默认优先复用哈希匹配的本地候选，其次生成新候选，走 Paint13。两者均不可用时会提示并导出 CPU 版。
+
+```powershell
+.\skills\paint10-restore\scripts\Start-Restoration.ps1 -InputImage 'D:\Art\example.jpg'
+```
+
+只运行脚本时，Paint13 和 Paint10 会停在审稿前。Codex 在会话里看图、填写决定、试填和复审，再调用程序导出并核验。也可自行[填写审稿决定](docs/LineJudge/README.md#新图审稿)。用 `-Mode Paint13` 强制彩稿审稿，`-Mode Paint10` 逐笔回填，`-Mode Restore` 全自动 GPU 修复，`-Mode CPU` 全自动 CPU 修复。审稿模式可用 `-Fresh` 强制重新采样。
 
 ## 重绘与审稿
 
@@ -39,6 +51,9 @@ flowchart TD
   D --> E[差异分析与 SAM 分割]
   E --> F[自动选稿]
   E --> G[逐笔审稿和局部保护]
+  E --> K[Paint13 逐窗选稿与彩稿拼接]
+  K --> L[局部纠偏与视觉复审]
+  L --> I
   B --> H[线色回填]
   F --> H
   G --> H
@@ -46,7 +61,7 @@ flowchart TD
   I --> J[PNG · PSD · 本地对照页]
 ```
 
-Paint10 以底图为主，重绘提供候选。Paint13 实验先选择整幅彩稿，再纠正模型多画或漏掉的局部。对眼睛、饰品和几何图案，建议将结果缩回原尺寸看一次，再放大检查接缝。模型补出的形状可能与原作有差异。
+Paint10 以底图为主，重绘提供候选。Paint13 先拼接所选彩稿，再纠正模型多画或漏掉的局部。对眼睛、饰品和几何图案，建议将结果缩回原尺寸看一次，再放大检查接缝。模型补出的形状可能与原作有差异。
 
 [可选的 Codex 审稿技能](skills/paint10-restore/SKILL.md)说明如何看图和记录决定。项目脚本不会自行请求 Codex 服务。
 

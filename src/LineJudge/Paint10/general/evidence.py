@@ -134,7 +134,7 @@ def context(job,k):
     require(info['tile']==k and len(info['parts'])==len(masks),'Bad SAM cache')
     return info['parts'],masks,rgb(d/'votes.png')
 
-def prepare(job,out):
+def prepare(job,out,*,stroke_template=True):
     validate_location(job,out)
     require(not out.exists(),'Use a new review directory. Reopen decisions.txt for an existing one.')
     data=inventory(job)
@@ -198,6 +198,8 @@ def prepare(job,out):
     sign=fingerprint(dict(data=data,evidence=evidence))
     save(out/'review-input.json',dict(version=1,job=rel(job,out),binding=sign,inputs=data,
         evidence=evidence,classes=['weak','add','remove','shift','lighter','darker'],summary=rows))
+    if not stroke_template:
+        return data,sign
     template=['@ '+sign,'# Coordinates in the full-size base. Replace pending with review notes.',
               '# id operation window seed width strength x,y x,y ... reason']
     for k in data['boxes']:

@@ -11,9 +11,10 @@ Restore illustrations at 4× resolution and keep the line art and color on separ
 | Goal | Entry point | What you need |
 |---|---|---|
 | Preview the enlarged illustration and its layers | `Base` | Windows, PowerShell 7, Python, and MSVC. Runs on the CPU without model downloads. |
+| Export a 4× PNG, layered PSD, and comparison page from one image | `RestoreCPU` | The same CPU setup. Exports the V8.1 ink and color layers. |
 | Restore an image automatically and export a layered PSD | `Restore` | CUDA, ComfyUI, MiniMax H3, Qwen3-VL, SAM, and the included Pilot15 checkpoint. |
 | Decide which lines to add, soften, or protect | [Paint10](docs/en/paint10.md) | An existing candidate job or a configured GPU environment to generate one. Review the drafts and record your decisions. |
-| Study how full-color redraws are stitched and corrected | [Paint13](src/LineJudge/Paint13/) | Two case studies. Replaying them requires the original images, cached candidates, and review records, which are outside this repository. |
+| Stitch full-color redraws and correct local mistakes | [Paint13](docs/en/architecture.md#review-a-new-image) | A matching local job or a configured GPU to redraw the input. Codex or a human reviewer selects the drafts. |
 
 ## Quick start
 
@@ -22,12 +23,23 @@ On Windows, install PowerShell 7, Python 3.10, and Visual Studio 2022 Community 
 ```powershell
 py -3.10 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\Run.ps1 -Action Base -InputImage 'D:\Art\example.jpg' -OutputDirectory .\runs\demo
+.\Run.ps1 -Action RestoreCPU -InputImage 'D:\Art\example.jpg' -OutputDirectory .\runs\demo
+.\Run.ps1 -Action CheckCPU -OutputDirectory .\runs\demo
 ```
 
-Open `runs/demo/base/merged.png` to see the 4× result. The same folder contains `ink.png`, the line art with transparency, and `color.png`, the underlying color layer.
+Open `runs/demo/final/index.html` to compare the input and the 4× output. The same folder contains `result.png`, `result.psd`, the transparent `ink.png` and the underlying `color.png`. Use `Base` for a preview at `base/merged.png` without the PSD.
 
 Use a single opaque JPEG or PNG. Each side must be 32 to 7,500 pixels, with at most 5,625,000 pixels in total. Try a small image first. Quadrupling both dimensions produces 16 times as many pixels.
+
+## Start with one image in Codex
+
+Open the repository in Codex, attach your original and ask “Follow `skills/paint10-restore/SKILL.md` to restore this image through final export. Preserve the expression and intentional gaps.” The [skill](skills/paint10-restore/SKILL.md) keeps its original name. By default it looks for a matching input hash, then tries fresh H3 sampling. Without a matching cache or GPU setup, it reports the missing dependencies and exports the CPU version.
+
+```powershell
+.\skills\paint10-restore\scripts\Start-Restoration.ps1 -InputImage 'D:\Art\example.jpg'
+```
+
+When run alone, the launcher pauses for review in Paint13 and Paint10. Codex can inspect the drafts in the conversation, fill in the review, inspect the trial, export and verify. You can also [review the drafts yourself](docs/en/architecture.md#review-a-new-image). Choose `-Mode Paint13` for full-color review, `-Mode Paint10` for stroke review, `-Mode Restore` for automatic GPU restoration or `-Mode CPU` for automatic CPU export. Use `-Fresh` in a review mode to force new sampling.
 
 ## How restoration works
 
@@ -41,6 +53,9 @@ flowchart TD
   D --> E[Difference maps and SAM segmentation]
   E --> F[Automatic selection]
   E --> G[Stroke review and protected regions]
+  E --> K[Paint13 draft selection and stitching]
+  K --> L[Local corrections and visual review]
+  L --> I
   B --> H[Apply selected ink and color]
   F --> H
   G --> H
@@ -48,7 +63,7 @@ flowchart TD
   I --> J[PNG, layered PSD, and local comparison page]
 ```
 
-Paint10 starts from the base layers and applies selected changes from the redraws. The Paint13 experiments start from full-color redraws and correct omissions or unwanted additions. Both approaches can introduce plausible details that differ from the original. Check expressions and silhouettes at the original size, then zoom in to inspect eyelashes, jewelry, patterns, and seams.
+Paint10 starts from the base layers and applies selected changes from the redraws. Paint13 starts from full-color redraws and corrects omissions or unwanted additions. Both approaches can introduce plausible details that differ from the original. Check expressions and silhouettes at the original size, then zoom in to inspect eyelashes, jewelry, patterns, and seams.
 
 The optional [Codex review skill](skills/paint10-restore/SKILL.md) is written in Chinese. The scripts run locally and do not call Codex. You can follow the [English review guide](docs/en/paint10.md) to record decisions yourself.
 

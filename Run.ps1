@@ -1,6 +1,6 @@
 #requires -Version 7.0
 param(
-    [ValidateSet('Help', 'Base', 'Verify', 'Replay', 'Restore', 'CheckRun', 'RebuildCanvas', 'PreparePaint10', 'TrialPaint10', 'PublishPaint10', 'CheckPaint10')]
+    [ValidateSet('Help', 'Base', 'RestoreCPU', 'CheckCPU', 'PreparePaint13', 'TrialPaint13', 'PublishPaint13', 'CheckPaint13', 'Verify', 'Replay', 'Restore', 'CheckRun', 'RebuildCanvas', 'PreparePaint10', 'TrialPaint10', 'PublishPaint10', 'CheckPaint10')]
     [string]$Action = 'Help',
     [string]$InputImage,
     [string]$OutputDirectory,
@@ -13,21 +13,23 @@ $ErrorActionPreference = 'Stop'
 $paint = Join-Path $PSScriptRoot 'src/LineJudge/Paint09'
 $final = Join-Path $PSScriptRoot 'runs/daniya/Final'
 if ($Action -eq 'Help') {
-    Write-Output 'Run.ps1 -Action Base -InputImage <image> -OutputDirectory .\runs\demo'
-    Write-Output 'For GPU restoration and Paint10 review see README.md. Replay and Verify require the historical archive.'
+    Write-Output 'Run.ps1 -Action RestoreCPU -InputImage <image> -OutputDirectory .\runs\demo'
+    Write-Output 'For GPU restoration and reviewed Paint13 or Paint10 see README.md. Replay and Verify need the historical archive.'
     return
 }
 $python = & "$PSScriptRoot/src/python.ps1"
 
-if ($Action -in 'PreparePaint10','TrialPaint10','PublishPaint10','CheckPaint10') {
-    if (!$OutputDirectory) { throw 'Supply -OutputDirectory for this Paint10 review.' }
+if ($Action -match '^(Prepare|Trial|Publish|Check)Paint(10|13)$') {
+    $version = $Matches[2]
+    if (!$OutputDirectory) { throw 'Supply -OutputDirectory for this review.' }
     $review = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDirectory)
     $pipeline = Join-Path $PSScriptRoot 'src/LineJudge/Paint10/general/pipeline.py'
-    if ($Action -ne 'PublishPaint10' -and ($TrialHash -or $ReviewNote)) {throw 'Only PublishPaint10 accepts trial approval.'}
+    if ($version -eq '13') { $pipeline = Join-Path $PSScriptRoot 'src/LineJudge/Paint13/general.py' }
+    if ($Action -ne "PublishPaint$version" -and ($TrialHash -or $ReviewNote)) {throw 'Only publication accepts trial approval.'}
     $reviewArgs = @($Action,$review)
-    if ($Action -eq 'PreparePaint10') {
+    if ($Action -eq "PreparePaint$version") {
         if ([bool]$CandidateJob -eq [bool]$InputImage) {throw 'Choose -CandidateJob for reuse OR -InputImage for new sampling.'}
-        if (Test-Path -LiteralPath $review) {throw 'Use a new Paint10 directory.'}
+        if (Test-Path -LiteralPath $review) {throw "Use a new Paint$version directory."}
         if ($InputImage) {
             $CandidateJob = "$review-sources"
             & $python -E -B -X utf8 $pipeline ValidateNew $review $CandidateJob
@@ -36,9 +38,9 @@ if ($Action -in 'PreparePaint10','TrialPaint10','PublishPaint10','CheckPaint10')
         } elseif ($Resume) {throw 'CandidateJob reuse is always read-only. Omit -Resume.'}
         $reviewArgs += (Resolve-Path -LiteralPath $CandidateJob).Path
     } elseif ($InputImage -or $CandidateJob -or $Resume) {
-        throw 'Review is bound to its source. Only PreparePaint10 accepts source arguments.'
+        throw 'Review is bound to its source. Only preparation accepts source arguments.'
     }
-    if ($Action -eq 'PublishPaint10') {
+    if ($Action -eq "PublishPaint$version") {
         if (!$TrialHash -or !$ReviewNote) {throw 'Inspect trial/result.png and supply -TrialHash and -ReviewNote.'}
         $reviewArgs += @($TrialHash,$ReviewNote)
     }
@@ -46,9 +48,9 @@ if ($Action -in 'PreparePaint10','TrialPaint10','PublishPaint10','CheckPaint10')
     if ($LASTEXITCODE -ne 0) {throw "$Action failed."}
     return
 }
-if ($CandidateJob -or $TrialHash -or $ReviewNote) {throw 'Unexpected Paint10 arguments.'}
+if ($CandidateJob -or $TrialHash -or $ReviewNote) {throw 'Unexpected review arguments.'}
 
-if ($Action -in 'Base','Restore','CheckRun','RebuildCanvas') {
+if ($Action -in 'Base','RestoreCPU','CheckCPU','Restore','CheckRun','RebuildCanvas') {
     & "$PSScriptRoot/src/LineJudge/Restore/job.ps1" -Action $Action -InputImage $InputImage -OutputDirectory $OutputDirectory -Resume:$Resume
     return
 }

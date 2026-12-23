@@ -1,49 +1,58 @@
 ---
 name: paint10-restore
-description: 用本地 ImageRestoration 工程修复模糊插画，复用或生成 H3 候选，逐笔审稿后在干净底图回填，交付 PNG、双层 PSD 与交互对照。用于按 Paint10 修新图、重审自动稿、续跑、检查过度补线。
+description: 从一张失真、模糊或压缩的插画出发，在 ImageRestoration 中修复至四倍 PNG、双层 PSD 和对照页。用于新图修复、复用 H3 候选、Paint13 彩稿审稿、Paint10 逐笔回填、CPU 出图、续跑与核验。Use for illustration restoration from a single JPEG or PNG, including visual review and layered export.
 ---
 
-# Paint10 插画修复
+# 单图插画修复
 
-先读 [LineJudge 项目索引](../../docs/LineJudge/README.md)。以下命令在本文件所在目录的上两级 ImageRestoration 根目录用 PowerShell 7 运行。先确认用户指的是原图、已跑的任务、标注截图还是定稿。只讨论方案时不出图。
+用户给出一张失真原图即可开始。由当前 Codex 完成环境检查、候选准备、看图审稿、试填、复审和交付。只讨论方案或要求等待时不启动修复。用户未要求中途确认时，自行完成审稿，避免把选稿或填写审稿表交回给用户。
 
-**用户要求修图时，默认由当前 Codex 看图决定每一笔，然后程序回填并复审。** 分清任务入口。
+## 找到原图和工程
 
-| 请求 | 处理 |
+1. 使用附件对应的原始文件。若同时有圈注截图、旧成图和原图，先核对画面和文件名，圈注只作指引。保留输入和旧输出。只接收不透明的单帧 JPG 或 PNG，单边 32 至 7500，总像素不超过 5,625,000。找不到可读取的文件时说明缺口。
+2. 从技能目录向上两级找含 `Run.ps1` 和 `src/LineJudge/Paint13/general.py` 的工程。装在工程外时，使用环境变量 `IMAGE_RESTORATION_ROOT`、当前工程或其 `ImageRestoration` 子目录。技能单独安装时还需要 [ImageRestoration 仓库](https://github.com/wmkawsl-ai/ImageRestoration)。以下路径均按工程根目录，在 PowerShell 7 执行。
+3. 先读 `docs/LineJudge/README.md` 和 `README.md`。新图需要 Windows、MSVC C++ 工具及项目 Python 环境。按 `docs/新图修复.md` 检查可选的 H3、ComfyUI、Qwen3-VL、Pilot15 和 SAM。不要上传用户图片或私有任务。
+
+## 启动与分流
+
+将 `$src` 设为本次原图的绝对路径。已有审稿目录时先读下方“续跑与交付”。新图调用 [启动脚本](scripts/Start-Restoration.ps1)，记下输出的 `Mode` 和 `Work`，将该目录设为 `$work`。根据用户意图只运行一个入口。
+
+```powershell
+$start = '.\skills\paint10-restore\scripts\Start-Restoration.ps1'
+& $start -InputImage $src
+```
+
+| 需求 | 启动选项与后续操作 |
 |---|---|
-| 新图、按 Paint10 修图、复用 H3、重审自动稿 | 使用下方通用流程。即使已有自动成图，仍从该图的 `base/merged.png` 和干净双层开始。 |
-| 明确只要自动版、检查旧自动任务 | 按[自动新图流程](../../docs/新图修复.md)运行 `Restore` 或只读 `CheckRun`。自动回填后看图不能替代逐笔决定。 |
-| 查看或核验已发布的通用稿 | `.\Run.ps1 -Action CheckPaint10 -OutputDirectory $work`，交付其中 `final` 下的文件。 |
+| 普通“修一下”、从原图到成图 | 默认优先查找同一原图 SHA-256 的候选任务，其次在配置齐备时从零采样。进入 Paint13 后继续下节。无候选且缺少 GPU 依赖时会明确提示并走 CPU。 |
+| 指定 H3 或 Paint13，保留整张候选的光影 | 加 `-Mode Paint13`。指定候选加 `-CandidateJob $job`，要求重新生成加 `-Fresh`，二者互斥。 |
+| 指定 Paint10、逐笔补线或只允许修改指定笔画 | 加 `-Mode Paint10`。按 `docs/LineJudge/Paint10通用.md` 在 V8.1 上逐笔审稿。 |
+| 明确全自动 GPU 修复 | 加 `-Mode Restore`。脚本执行 `Restore` 和 `CheckRun`，成图在 `$work` 根目录。 |
+| 只用 CPU 或禁止模型重绘 | 加 `-Mode CPU`。脚本执行 `RestoreCPU` 和 `CheckCPU`，直接导出 V8.1 分层成图。 |
 
-## 1. 准备候选，不自动回填
+对指定的模型、版本或缓存，依赖不全时报告具体原因。勿更换底稿、用旧图坐标或默默重新采样。复用仅限受信任的本地任务。新采样写入同级 `<工作目录>-sources`，原始文件不用移进项目。
 
-先看[通用流程与审稿格式](../../docs/LineJudge/Paint10通用.md)。确定本次独立的 `$work`，建议用 `runs/<图名>-Paint10`，已有版本另取新名。不要往旧任务目录写入试稿。对已有审稿任务，从相应阶段继续，保留当前决定。
+## 审稿、试填和复审
 
-优先复用用户指定或与原图 SHA-256 一致的任务。核对原图与 `job.json` 的 `source_sha256`、画面和底图。以下两条只选一条。复用请求只传 `-CandidateJob`，文件缺失或不符时先排查缓存来源，不静默重新采样。
+**看到 Review required 后继续执行。** 读 `review-input.json`，以其中的 `job` 相对路径找到 `source.png`、`base/merged.png` 和 `candidates`。查看原图、四倍底图、所有 `evidence/<窗口>.jpg`、相关配准彩稿、线稿和变化图。先看整图神态和轮廓，再放大核对虹膜、睫毛、泪滴、嘴形、细发、饰物、遮挡和画师留白。不按固定密度或票数决定增删。
 
-```powershell
-.\Run.ps1 -Action PreparePaint10 -CandidateJob $job -OutputDirectory $work
-.\Run.ps1 -Action PreparePaint10 -InputImage $src -OutputDirectory $work
-```
-
-第一条只读已配准的候选。第二条为新图生成同级 `<工作目录>-sources`，到分割后停止。原图需为静态、不透明 JPG 或 PNG，单边 32 至 7500，总像素至多 5,625,000。保留原件。同图采样中断且审稿目录尚未创建时，在第二条加 `-Resume`。已有完成的候选应走第一条。
-
-## 2. Codex 在回填前审稿
-
-- 实际查看原图、四倍底图、每窗 `evidence/<窗口>.jpg` 和相关配准候选，必要时按原倍率看交叉点、笔尖及亮部。参考对应候选的差异图、线稿与支持度。多稿一致仍可能是同一偏差。
-- 对照 `review-input.json` 的 `inputs.boxes`，按**四倍底图全局坐标**编辑工作目录的 `decisions.txt`。保留绑定行，将每个窗口的 pending 改为具体观察。逐条写 ID、动作、窗口、种子、宽度、强度、路径点和理由。每笔可选不同稿，不复用其他图的坐标和审稿决定。
-- 选择 `copy` 局部线色、`tip` 三次贝塞尔收笔、`lift` 去除已被替代的残影。用 `skip` 舍弃某条提议，`lock` 在所有重叠窗口中保护路径。未授权处默认不改。无合适笔画的窗口写明具体舍弃项。
-- 保留视线、眼睑开合、瞳孔形状、泪光、嘴形和表情符号。根据画面区分发丝与睫毛、金属反光与轮廓、断线与留白，检查遮挡和孔洞。不按固定密度、文件大小或修改量决定质量。
-
-## 3. 试填、复审、导出
-
-执行 `.\Run.ps1 -Action TrialPaint10 -OutputDirectory $work`。查看 `trial/result.png` 的整图与重点细节，核对 `trial/trial.json` 的笔画生效数与无效项。留意双线、接缝、脸部变形和不应出现的新细节。需要调整时改决定再试填，每次从干净底图开始。
-
-仅在看过该轮试填后，使用该轮打印的 `trialHash` 作为 `$seenHash`，把实际观察写入 `$note`。这一步由 Codex 复审，用户未要求中途确认时无需逐笔询问。发布只写本次工作目录，用户确认定稿属于单独决定。
+- **Paint13** 先读 [审稿格式](references/paint13.md)。在 `review.json` 里逐窗选稿，必要时回取局部。先拼接试填，再对照原图找遗漏或新增，调整接缝、保护框和纠偏路径。保护框锁定拼接稿，需恢复原底图时明确选择 `base`。
+- **Paint10** 编辑 `decisions.txt`。保留绑定行，逐窗记录观察。每笔写明 ID、来源、四倍坐标、宽度、强度和理由。用 `copy` 取线色、`tip` 收笔、`lift` 去残影、`skip` 舍弃、`lock` 跨窗保护。未批准区域保持底图。
+- 将 `$mode` 设为本次实际的 `Paint13` 或 `Paint10`，运行试填。检查 `trial/result.png` 整图和原倍率局部、`trial/trial.json` 及变化区域。若有变形、漏画、双线或接缝，修改决定再试填。从同一份输入起算，禁止把试填结果反复送入模型。
 
 ```powershell
-.\Run.ps1 -Action PublishPaint10 -OutputDirectory $work -TrialHash $seenHash -ReviewNote $note
-.\Run.ps1 -Action CheckPaint10 -OutputDirectory $work
+.\Run.ps1 -Action "Trial$mode" -OutputDirectory $work
 ```
 
-核验通过后交付 `final/result.png`、`final/result.psd` 和 `final/index.html`，可嵌入 `final/preview.png`。说明复用或新采样、实际审稿与模型推断范围。核验失败时保留证据并查明原因，不能把自动稿当作逐笔稿。新实验或架构变化在项目索引“续做记录”注明实际状态、核验、证据和下一步。
+看过最后一轮后，填写 `$seenHash` 为该轮输出的 `trialHash`，`$note` 为实际视觉观察。核对无误后在本地导出并独立检查。不得自动签字、填占位理由或把初稿当作已核验成图。
+
+```powershell
+.\Run.ps1 -Action "Publish$mode" -OutputDirectory $work -TrialHash $seenHash -ReviewNote $note
+.\Run.ps1 -Action "Check$mode" -OutputDirectory $work
+```
+
+## 续跑与交付
+
+- 采样中断且尚无审稿目录时，用原图和原目录执行 `.\Run.ps1 -Action "Prepare$mode" -InputImage $src -OutputDirectory $work -Resume`。已有审稿表时保留决定从试填继续。已导出时只读运行对应 Check。另做一版时新开目录复用候选。
+- 打开最终预览。核验成功后交付 `final/result.png`、`final/result.psd` 和 `final/index.html` 的绝对路径，可展示 `final/preview.png`。自动 GPU 版去掉 `final/` 前缀。保留关联任务供对照页和复核使用。说明实际流程、复用情况、推断内容和局限。核验失败时保留证据并排查，不宣称成功。
+- 本地项目要求记录新实验或架构变化时，更新项目索引的续做记录，区分实测与计划。

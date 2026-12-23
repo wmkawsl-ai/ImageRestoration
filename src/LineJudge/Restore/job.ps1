@@ -15,12 +15,12 @@ if ($Action -eq 'Restore') {
     $missing = $dependencies | Where-Object { !(Test-Path -LiteralPath "$project/$_" -PathType Leaf) }
     if ($missing) { throw ("Missing dependencies. See docs/新图修复.md or use -Action Base. " + ($missing -join ', ')) }
 }
-if ($Action -in 'Restore','Base') {
+if ($Action -in 'Restore','Base','RestoreCPU') {
     if (!$InputImage -or !(Test-Path -LiteralPath $InputImage -PathType Leaf)) {throw 'Supply -InputImage with a JPG or PNG path.'}
     $source = (Resolve-Path -LiteralPath $InputImage).Path
-} elseif ($Resume -or $InputImage) { throw 'Only Restore accepts -InputImage or -Resume.' }
+} elseif ($Resume -or $InputImage) { throw 'Unexpected input or resume flag for this action.' }
 if (!$OutputDirectory) {
-    if ($Resume -or $Action -eq 'CheckRun') {throw 'Supply -OutputDirectory for this action.'}
+    if ($Resume -or $Action -in 'CheckRun','CheckCPU') {throw 'Supply -OutputDirectory for this action.'}
     $OutputDirectory = Join-Path $project ('runs/{0}-{1}' -f $Action,(Get-Date -Format 'yyyyMMdd-HHmmss-fff'))
 }
 $job = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDirectory)
@@ -28,6 +28,12 @@ if ($job.StartsWith($project + '\',[StringComparison]::OrdinalIgnoreCase) -and
     (!$job.StartsWith("$project\runs\",[StringComparison]::OrdinalIgnoreCase) -or
      $job.StartsWith("$project\runs\daniya\",[StringComparison]::OrdinalIgnoreCase))) {
     throw 'Choose a new folder in runs or outside ImageRestoration. Daniya is reserved.'
+}
+if ($Action -eq 'RestoreCPU' -and $Resume) {throw 'Use CheckCPU for completed CPU jobs, or start with a fresh directory.'}
+if ($Action -eq 'CheckCPU') {
+    & $python -E -B -X utf8 "$project/src/LineJudge/Paint13/general.py" CheckCPU $job
+    if ($LASTEXITCODE -ne 0) {throw 'CPU output verification failed.'}
+    return
 }
 if ($Resume -or $Action -eq 'CheckRun') {
     if (!(Test-Path -LiteralPath "$job/job.json" -PathType Leaf)) {throw 'No restore job here.'}
@@ -70,6 +76,11 @@ if (!(Test-Path -LiteralPath "$job/native.json")) {
     @{dir=[IO.Path]::GetFileName($native);files=$digests} | ConvertTo-Json | Set-Content -Encoding utf8 -LiteralPath "$job/native.json"
 }
 Invoke-RestoreWorker 'base'
+if ($Action -eq 'RestoreCPU') {
+    & $python -E -B -X utf8 "$project/src/LineJudge/Paint13/general.py" RestoreCPU $job
+    if ($LASTEXITCODE -ne 0) {throw 'CPU export failed.'}
+    return
+}
 if ($Action -eq 'Base') {
     Write-Output "Base ready at $job/base/merged.png"
     return
