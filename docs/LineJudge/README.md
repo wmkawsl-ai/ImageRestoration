@@ -2,6 +2,8 @@
 
 **简体中文** · [English](../en/architecture.md)
 
+当前定版为 [Paint14 跨窗光影校正](Paint14.md)。保留 Paint13 线稿，在已确认的失真区域内校正色带。
+
 新图可以从 [四倍底图和自动模式](../新图修复.md)、[Paint13 彩稿审稿](#新图审稿) 或 [Paint10 逐笔审稿](Paint10通用.md) 开始。原画、个人图库和任务目录未随仓库发布。
 
 | 模块 | 可以查看的实现 |
@@ -12,6 +14,7 @@
 | [Paint10](../../src/LineJudge/Paint10/general/) | 逐笔采用、移除和保护，复审后导出并独立重放 |
 | [Paint11](../../src/LineJudge/Paint11/) 与 [Paint12](../../src/LineJudge/Paint12/) | 冻结线稿后分别实验逐块审色和按物体判断光影 |
 | [Paint13](../../src/LineJudge/Paint13/) | 保留重绘稿的整体光影和笔触，纠正局部误画 |
+| [Paint14](../../src/LineJudge/Paint14/) | [标记连通表面、比较宽尺度和多尺度校色、复审导出](Paint14.md) |
 
 ## 新图审稿
 
@@ -54,6 +57,10 @@ flowchart TD
   V -->|修订决定| C
   V -->|通过| E[按已审哈希重放并导出]
   E --> T[核验合成像素及 PSD 七通道]
+  T --> Q{是否有失真的色带}
+  Q -->|无需调整| Z[保留 Paint13]
+  Q -->|确认失真| A14[Paint14 冻结线稿并按物体校色]
+  A14 --> B14[视觉复审和独立重放]
 ```
 
 [双窗实验](../../src/LineJudge/Paint13/restore.py)保留一张主稿，用第二张稿补齐画幅。[多窗实验](../../src/LineJudge/Paint13/daniya.py)将五行两列的彩稿拼成全图，用其他窗口或原底图校正有证据的局部。

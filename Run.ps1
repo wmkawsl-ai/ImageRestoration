@@ -1,23 +1,45 @@
 #requires -Version 7.0
 param(
-    [ValidateSet('Help', 'Base', 'RestoreCPU', 'CheckCPU', 'PreparePaint13', 'TrialPaint13', 'PublishPaint13', 'CheckPaint13', 'Verify', 'Replay', 'Restore', 'CheckRun', 'RebuildCanvas', 'PreparePaint10', 'TrialPaint10', 'PublishPaint10', 'CheckPaint10')]
+    [ValidateSet('Help', 'Base', 'RestoreCPU', 'CheckCPU', 'PreparePaint13', 'TrialPaint13', 'PublishPaint13', 'CheckPaint13', 'PreparePaint14', 'TrialPaint14', 'PublishPaint14', 'CheckPaint14', 'Verify', 'Replay', 'Restore', 'CheckRun', 'RebuildCanvas', 'PreparePaint10', 'TrialPaint10', 'PublishPaint10', 'CheckPaint10')]
     [string]$Action = 'Help',
     [string]$InputImage,
     [string]$OutputDirectory,
     [switch]$Resume,
     [string]$CandidateJob,
     [string]$TrialHash,
-    [string]$ReviewNote
+    [string]$ReviewNote,
+    [string]$Paint13Directory
 )
 $ErrorActionPreference = 'Stop'
 $paint = Join-Path $PSScriptRoot 'src/LineJudge/Paint09'
 $final = Join-Path $PSScriptRoot 'runs/daniya/Final'
 if ($Action -eq 'Help') {
     Write-Output 'Run.ps1 -Action RestoreCPU -InputImage <image> -OutputDirectory .\runs\demo'
-    Write-Output 'For GPU restoration and reviewed Paint13 or Paint10 see README.md. Replay and Verify need the historical archive.'
+    Write-Output 'For Paint14 color review see docs/LineJudge/Paint14.md. For GPU, Paint13 or Paint10 see README.md. Replay and Verify need the historical archive.'
     return
 }
 $python = & "$PSScriptRoot/src/python.ps1"
+
+if ($Action -match '^(Prepare|Trial|Publish|Check)Paint14$') {
+    $op = $Matches[1].ToLowerInvariant()
+    if (!$OutputDirectory -or $InputImage -or $CandidateJob -or $Resume) {
+        throw 'Supply a Paint14 -OutputDirectory. Start new input or sampling in Paint13.'
+    }
+    $review = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDirectory)
+    if (($op -eq 'prepare') -ne [bool]$Paint13Directory) {throw 'Only PreparePaint14 requires -Paint13Directory.'}
+    $reviewArgs = @($op,$review)
+    if ($op -eq 'prepare') {
+        $reviewArgs += @('--paint13',(Resolve-Path -LiteralPath $Paint13Directory).Path)
+    }
+    if ($op -eq 'publish') {
+        if (!$TrialHash -or [string]::IsNullOrWhiteSpace($ReviewNote)) {throw 'Inspect the Paint14 trial and supply -TrialHash and -ReviewNote.'}
+        $reviewArgs = @('final',$review,"--trial-hash=$TrialHash","--review-note=$ReviewNote")
+    } elseif ($TrialHash -or $ReviewNote) {throw 'Only PublishPaint14 accepts approval.'}
+    & $python -E -B -X utf8 -u "$PSScriptRoot/src/LineJudge/Paint14/continuity.py" @reviewArgs
+    if ($LASTEXITCODE -ne 0) {throw "$Action failed."}
+    return
+}
+if ($Paint13Directory) {throw 'Only PreparePaint14 accepts -Paint13Directory.'}
 
 if ($Action -match '^(Prepare|Trial|Publish|Check)Paint(10|13)$') {
     $version = $Matches[2]

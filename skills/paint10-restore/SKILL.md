@@ -1,6 +1,6 @@
 ---
 name: paint10-restore
-description: 从一张失真、模糊或压缩的插画出发，在 ImageRestoration 中修复至四倍 PNG、双层 PSD 和对照页。用于新图修复、复用 H3 候选、Paint13 彩稿审稿、Paint10 逐笔回填、CPU 出图、续跑与核验。Use for illustration restoration from a single JPEG or PNG, including visual review and layered export.
+description: 从一张失真、模糊或压缩的插画出发，在 ImageRestoration 中修复至四倍 PNG、双层 PSD 和对照页。用于新图修复、复用 H3 候选、Paint14 跨窗校色、Paint13 彩稿审稿、Paint10 逐笔回填、CPU 出图、续跑与核验。Use for illustration restoration from a single JPEG or PNG, including visual review and layered export.
 ---
 
 # 单图插画修复
@@ -24,7 +24,8 @@ $start = '.\skills\paint10-restore\scripts\Start-Restoration.ps1'
 
 | 需求 | 启动选项与后续操作 |
 |---|---|
-| 普通“修一下”、从原图到成图 | 默认优先查找同一原图 SHA-256 的候选任务，其次在配置齐备时从零采样。进入 Paint13 后继续下节。无候选且缺少 GPU 依赖时会明确提示并走 CPU。 |
+| 普通“修一下”、从原图到成图 | 默认优先查找同一原图 SHA-256 的候选任务，其次在配置齐备时从零采样。默认走 Paint14 流程，先完成 Paint13 彩稿审稿，然后检查跨窗光影。无候选且缺少 GPU 依赖时会明确提示并走 CPU。 |
+| 指定 Paint14 或修复跨窗色带 | 新图用 `-Mode Paint14`。启动脚本先显示 `Mode=Paint13`。已有同图 Paint13 成图时直接读[校色步骤](references/paint14.md)，无需重采样。 |
 | 指定 H3 或 Paint13，保留整张候选的光影 | 加 `-Mode Paint13`。指定候选加 `-CandidateJob $job`，要求重新生成加 `-Fresh`，二者互斥。 |
 | 指定 Paint10、逐笔补线或只允许修改指定笔画 | 加 `-Mode Paint10`。按 `docs/LineJudge/Paint10通用.md` 在 V8.1 上逐笔审稿。 |
 | 明确全自动 GPU 修复 | 加 `-Mode Restore`。脚本执行 `Restore` 和 `CheckRun`，成图在 `$work` 根目录。 |
@@ -52,6 +53,10 @@ Paint13 试填后执行[跨窗光影检查](references/paint13.md#跨窗光影�
 .\Run.ps1 -Action "Publish$mode" -OutputDirectory $work -TrialHash $seenHash -ReviewNote $note
 .\Run.ps1 -Action "Check$mode" -OutputDirectory $work
 ```
+
+## Paint14 跨窗校色
+
+默认彩稿流程在 Paint13 核验通过后，结合原图、底图、试填与检查结果审视完整物体。仅当平滑色块有原图不支持的色带、硬边或截断阴影时，按[校色步骤](references/paint14.md)选择种子、锁定需原样保留的位置、核对遮罩并完成第二轮试填和审稿。Paint14 使用原图坐标。线稿、表情、形状错误应回到 Paint13 处理。用户指定仅做 Paint13、未发现问题或校色会损坏笔触时，交付已核验的 Paint13 并说明。
 
 ## 续跑与交付
 

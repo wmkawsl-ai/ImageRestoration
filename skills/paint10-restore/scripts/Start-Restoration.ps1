@@ -2,7 +2,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory, Position=0)][string]$InputImage,
-    [ValidateSet('Auto','Paint13','Paint10','Restore','CPU')][string]$Mode='Auto',
+    [ValidateSet('Auto','Paint14','Paint13','Paint10','Restore','CPU')][string]$Mode='Auto',
     [string]$CandidateJob,
     [switch]$Fresh,
     [string]$OutputDirectory,
@@ -24,6 +24,8 @@ if (!$ProjectRoot) {
 if (!$ProjectRoot) { throw 'Run inside ImageRestoration or set IMAGE_RESTORATION_ROOT to the repository directory.' }
 $project = (Resolve-Path -LiteralPath $ProjectRoot).Path
 $run = Join-Path $project 'Run.ps1'
+$reviewColor = $Mode -in 'Auto','Paint14'
+if ($Mode -eq 'Paint14') { $Mode='Paint13' } # Start with full-color review before checking surfaces.
 $sha = (Get-FileHash -Algorithm SHA256 -LiteralPath $src).Hash
 if (!$Fresh -and $Mode -in 'Auto','Paint13','Paint10') {
     if ($CandidateJob) {
@@ -88,6 +90,9 @@ if ($Mode -in 'Paint13','Paint10') {
     $record=Get-Content -Raw -LiteralPath "$work/review-input.json" | ConvertFrom-Json
     if ($record.inputs.source -ne $sha) { throw 'Wrong source after preparation.' }
     Write-Output "Review required. Inspect $work/evidence and continue with Trial$Mode, Publish$Mode and Check$Mode."
+    if ($reviewColor) {
+        Write-Output "Paint14 workflow. Inspect color transitions after Paint13 review. For confirmed artifacts use PreparePaint14 -Paint13Directory `"$work`" -OutputDirectory `"$work-Paint14`"."
+    }
 } elseif ($Mode -eq 'CPU') {
     & $run -Action RestoreCPU -InputImage $src -OutputDirectory $work
     & $run -Action CheckCPU -OutputDirectory $work

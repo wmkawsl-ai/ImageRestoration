@@ -1,6 +1,8 @@
-# LineJudge and Paint13
+# LineJudge, Paint13 and Paint14
 
 [简体中文](../LineJudge/README.md) · **English** · [Project home](../../README.en.md)
+
+The stable [Paint14 workflow](paint14.md) starts with a reviewed Paint13 image. It corrects lighting on selected surfaces with the ink layer locked.
 
 For a new illustration, start with the [CPU base](../../README.en.md#quick-start), [automatic GPU restoration](setup.md), or [Paint10 stroke review](paint10.md). The research scripts for individual illustrations rely on private inputs and decisions that are outside the public repository.
 
@@ -14,6 +16,7 @@ For a new illustration, start with the [CPU base](../../README.en.md#quick-start
 | [Paint10](../../src/LineJudge/Paint10/general/) | Applies reviewed stroke edits, protects selected regions, and verifies the exported layers. |
 | [Paint11](../../src/LineJudge/Paint11/) and [Paint12](../../src/LineJudge/Paint12/) | Explore color and lighting edits with the ink layer fixed, first by region and then by entire object. |
 | [Paint13](../../src/LineJudge/Paint13/) | Stitches full-color redraws and corrects selected areas while retaining the lighting and brushwork of the chosen drafts. |
+| [Paint14](../../src/LineJudge/Paint14/) | [Review lighting across tiles](paint14.md), select surfaces and export a color correction with unchanged ink. |
 
 ## Review a new image
 
@@ -60,6 +63,10 @@ flowchart TD
   V -->|Revise| C
   V -->|Approve| E[Replay the approved trial and export]
   E --> T[Verify the composite and all seven layer channels]
+  T --> Q{Unwanted color band?}
+  Q -->|No| Z[Keep Paint13]
+  Q -->|Yes| A14[Paint14 corrects surface color with ink locked]
+  A14 --> B14[Visual review and replay]
 ```
 
 The [two-window study](../../src/LineJudge/Paint13/restore.py) keeps one primary redraw and uses a second to cover the remaining edge. The [multi-window study](../../src/LineJudge/Paint13/daniya.py) builds a portrait from five rows of two tiles, then draws corrections from detail windows or the base image.

@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>前臂光影对照 · Paint14</title>
+<style>
+*{box-sizing:border-box}body{background:#14171b;color:#f3f1ee;margin:0;font:15px/1.5 "Segoe UI","Microsoft YaHei",sans-serif}
+main{max-width:1250px;margin:auto;padding:24px;display:grid;grid-template-columns:minmax(225px,290px) 1fr;gap:26px;align-items:start}
+h1{margin:4px 0 14px;font-size:26px;font-weight:600}small{letter-spacing:2px;color:#cbb198}p{color:#bec4ce;margin:12px 0}
+nav,footer{display:flex;gap:7px;flex-wrap:wrap}footer{border-top:1px solid #424349;padding-top:14px;margin-top:20px;gap:14px}
+button{color:inherit;font:inherit;background:#23262d;border:1px solid #525763;padding:6px 12px;border-radius:6px;cursor:pointer}
+button[aria-pressed=true],button:hover{background:#efd7bf;color:#191821;border-color:#efd7bf}
+button:focus-visible,input:focus-visible{outline:2px solid #a4e4ec}a{color:#edd3ba;text-underline-offset:4px}
+section{display:grid;justify-items:center;gap:8px}canvas{display:block;max-width:100%;max-height:calc(100svh - 130px);height:auto;width:auto;touch-action:none;cursor:ew-resize}
+input{width:100%;accent-color:#e8c5a4;margin:5px 0}section div{display:flex;justify-content:space-between;width:100%;color:#dbdbdf;font-size:14px}
+aside{padding:10px 0}#info{min-height:3em;font-size:14px}#view{margin-bottom:22px}
+@media(max-width:730px){main{display:flex;flex-direction:column;padding:12px;gap:12px}aside,section{width:100%}#view{margin-bottom:8px}h1{font-size:21px;margin:0 0 10px}aside{padding:0}aside p,footer{margin:8px 0}#info{min-height:0}canvas{max-height:70svh}}
+</style>
+<main><aside><small>PAINT14 &nbsp; / &nbsp; 颜色层实验</small>
+<h1>前臂光影对照</h1>
+<nav id="view" aria-label="取景"></nav>
+<nav id="mode" aria-label="显示方式"></nav>
+<p id="info" role="status">正在加载两张原尺寸图…</p>
+<p>拖动图上的分界线，或用滑杆逐像素对齐比较。两张图共用同一份线稿。</p>
+<footer><a href="result.png">四倍 PNG</a><a href="result.psd">双层 PSD</a><a href="compare.png">局部对照</a><a href="../trial/compare.png">四版实验</a><a href="mask.png">校色范围</a><a href="audit.json">核验</a></footer>
+</aside><section>
+<div><span>← Paint13</span><span>Paint14 →</span></div>
+<canvas id="art" width="400" height="480" aria-label="同位置前后对照"></canvas>
+<input type="range" min="0" max="1000" id="divider" value="500" aria-label="Paint13 所占比例">
+</section></main>
+<script>
+const spec=__SPEC__, find=id=>document.getElementById(id), cn=find('art'), ctx=cn.getContext('2d'), bar=find('divider');
+let index=0, ready=false, photos;
+const options=spec.areas.concat([{name:'全图',view:[0,0,spec.size[0]/4,spec.size[1]/4]}]);
+function draw(){
+ if(!ready)return;
+ const [l,t,r,b]=options[index].view.map(i=>4*i), w=r-l,h=b-t;
+ const k=Math.min(1,2048/Math.max(w,h)), W=Math.round(k*w),H=Math.round(k*h);
+ if(cn.width!==W||cn.height!==H){cn.width=W;cn.height=H}
+ const x=Math.round(+bar.value*W/1000);
+ const show=im=>ctx.drawImage(im,l,t,w,h,0,0,W,H);
+ show(photos[1]);ctx.save();ctx.beginPath();ctx.rect(0,0,x,H);ctx.clip();show(photos[0]);ctx.restore();
+ if(x>0&&x<W){const d=Math.max(1,W/cn.getBoundingClientRect().width);ctx.fillStyle="#19182278";ctx.fillRect(x-d,0,d*3,H);ctx.fillStyle="#ffffff";ctx.fillRect(x,0,d,H)}
+ find('info').textContent=options[index].name+'  ·  '+w+' × '+h+' px';
+ [...find('view').children].forEach((b,i)=>b.setAttribute('aria-pressed',i===index));
+ [...find('mode').children].forEach((b,i)=>b.setAttribute('aria-pressed',i===(x===W?0:x===0?2:1)));
+}
+function buttons(id,names,fn){names.forEach((s,i)=>{const el=document.createElement('button');el.textContent=s;el.onclick=()=>{fn(i);draw()};find(id).append(el)})}
+buttons('view',options.map(o=>o.name),i=>index=i);
+buttons('mode',['只看 13','滑动对照','只看 14'],i=>bar.value=[1000,500,0][i]);
+bar.oninput=draw;
+function move(e){const r=cn.getBoundingClientRect();bar.value=1000*(e.clientX-r.left)/r.width;draw()}
+cn.onpointerdown=e=>{cn.setPointerCapture(e.pointerId);move(e)};
+cn.onpointermove=e=>{if(cn.hasPointerCapture(e.pointerId))move(e)};
+Promise.all([spec.before,'result.png'].map(url=>new Promise((resolve,reject)=>{const im=new Image;im.onload=()=>resolve(im);im.onerror=reject;im.src=url}))).then(ims=>{photos=ims;ready=true;draw()}).catch(()=>find('info').textContent='无法载入对照图，请保留相邻的 Paint13 和 Paint14 目录。');
+</script></html>

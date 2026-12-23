@@ -1,4 +1,4 @@
 interface:
   display_name: "ImageRestoration 插画修复"
-  short_description: "从一张模糊插画开始，审稿并修复至四倍高清图、双层 PSD 和对照页"
-  default_prompt: "用 $paint10-restore 把这张失真插画修到成图，尽量保留原画的神态、配色和留白。复查后交付 PNG、双层 PSD 和对照页。"
+  short_description: "用 Paint14 审查跨窗光影，修复插画并导出四倍 PNG、双层 PSD 和对照页"
+  default_prompt: "用 $paint10-restore 把这张失真插画修到成图，尽量保留原画的神态、配色和留白。检查跨窗光影和局部色带，复查后交付 PNG、双层 PSD 和对照页。"
